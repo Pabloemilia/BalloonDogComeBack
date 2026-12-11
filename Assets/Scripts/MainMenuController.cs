@@ -311,7 +311,7 @@ public sealed class MainMenuController : MonoBehaviour
 
     private void ApplySoundPreference()
     {
-        AudioListener.volume = soundEnabled ? 1f : 0f;
+        GameAudioController.SetMix(soundEnabled, PlayerPrefs.GetFloat("BalloonDog.MasterVolume", .85f));
         RefreshPreferenceLabels();
     }
 

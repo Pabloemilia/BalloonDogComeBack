@@ -66,7 +66,6 @@ public sealed class BalloonDogCampaignRuntime : MonoBehaviour
     private void Update()
     {
         ResolveGameplay();
-        ProcessGameResult();
         RefreshVisibility();
         RefreshProgress();
         ApplySafeArea();
@@ -84,8 +83,6 @@ public sealed class BalloonDogCampaignRuntime : MonoBehaviour
             player = FindAnyObjectByType<PlayerRunner>();
         }
     }
-
-    private void ProcessGameResult() { }
 
     private void RefreshVisibility()
     {

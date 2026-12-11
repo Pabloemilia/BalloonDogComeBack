@@ -1,8 +1,7 @@
 using UnityEngine;
 
 /// <summary>
-/// Harici ses dosyası olmadan hafif prototip sesleri üretir.
-/// Daha sonra gerçek sesler aynı çağrı noktalarına bağlanabilir.
+/// Separate music and effects playback, plus nearby obstacle sounds.
 /// </summary>
 public sealed class GameAudioController : MonoBehaviour
 {
@@ -11,7 +10,14 @@ public sealed class GameAudioController : MonoBehaviour
     private AudioClip pickupClip;
     private AudioClip hitClip;
     private AudioClip transformClip;
-    private AudioClip finishClip;
+    private AudioClip glideExitClip;
+    private AudioSource music;
+    private AudioClip impactClip;
+    private AudioClip flameClip;
+    private readonly AudioSource[] impactVoices = new AudioSource[4];
+    private int nextImpactVoice;
+    private static bool effectsEnabled = true;
+    private static float musicPosition;
     private AudioClip deathClip;
 
     private void Awake()
@@ -31,18 +37,92 @@ public sealed class GameAudioController : MonoBehaviour
         source.playOnAwake = false;
         source.spatialBlend = 0f;
 
-        pickupClip = BuildTone("Pickup", 740f, 0.12f, 0.18f, 1.55f);
+        pickupClip = LoadClip("AirPickup");
+        impactClip = LoadClip("TrapImpact");
+        flameClip = LoadClip("FlameLoop");
+        glideExitClip = LoadClip("GlideExit");
+        music = gameObject.AddComponent<AudioSource>();
+        music.playOnAwake = false;
+        music.loop = true;
+        music.clip = LoadClip("CloudTrack");
+        SetMix(PlayerPrefs.GetInt("BalloonDog.SoundEnabled",1) != 0,
+            PlayerPrefs.GetFloat("BalloonDog.MasterVolume",.85f));
+        if (music.clip != null)
+        {
+            music.time = Mathf.Repeat(musicPosition,music.clip.length);
+            music.Play();
+        }
         hitClip = BuildTone("Hit", 120f, 0.16f, 0.24f, 0.55f);
         transformClip = BuildTone("Transform", 320f, 0.2f, 0.2f, 1.8f);
-        finishClip = BuildTone("Finish", 520f, 0.32f, 0.2f, 1.7f);
         deathClip = BuildPop();
     }
 
     public static void PlayPickup() => Play(instance != null ? instance.pickupClip : null, 0.65f);
     public static void PlayHit() => Play(instance != null ? instance.hitClip : null, 0.75f);
     public static void PlayTransform() => Play(instance != null ? instance.transformClip : null, 0.65f);
-    public static void PlayFinish() => Play(instance != null ? instance.finishClip : null, 0.8f);
+    public static void PlayGlideExit() => Play(instance != null ? instance.glideExitClip : null, .62f);
     public static void PlayDeath() => Play(instance != null ? instance.deathClip : null, .65f);
+
+    private static AudioClip LoadClip(string name) => Resources.Load<AudioClip>("BalloonDogAudio/" + name);
+
+    public static void SetMix(bool soundEnabled, float musicVolume)
+    {
+        effectsEnabled = soundEnabled;
+        if (instance == null) return;
+        instance.source.mute = !soundEnabled;
+        foreach (AudioSource voice in instance.impactVoices)
+            if (voice != null) voice.mute = !soundEnabled;
+        if (instance.music != null) instance.music.volume = .20f * Mathf.Clamp01(musicVolume);
+    }
+
+    public static bool WorldEffectsEnabled => effectsEnabled && instance != null;
+
+    public static void PlayTrapImpact(Vector3 position)
+    {
+        if (!WorldEffectsEnabled || instance.impactClip == null || !IsNearCamera(position,25f)) return;
+        int slot = instance.nextImpactVoice;
+        instance.nextImpactVoice = (slot + 1) % instance.impactVoices.Length;
+        AudioSource voice = instance.impactVoices[slot];
+        if (voice == null)
+        {
+            var emitter = new GameObject("TrapImpactAudio");
+            emitter.transform.SetParent(instance.transform,false);
+            voice = CreateWorldEmitter(emitter,25f);
+            instance.impactVoices[slot] = voice;
+        }
+        voice.transform.position = position;
+        voice.clip = instance.impactClip;
+        voice.volume = .74f;
+        voice.Play();
+    }
+
+    public static bool IsNearCamera(Vector3 position, float distance)
+    {
+        Camera listener = Camera.main;
+        return listener != null && (listener.transform.position - position).sqrMagnitude <= distance * distance;
+    }
+
+    public static AudioSource CreateFlameEmitter(GameObject nozzle)
+    {
+        if (instance == null || instance.flameClip == null) return null;
+        AudioSource emitter = CreateWorldEmitter(nozzle,23f);
+        emitter.clip = instance.flameClip;
+        emitter.loop = true;
+        emitter.volume = 0f;
+        return emitter;
+    }
+
+    private static AudioSource CreateWorldEmitter(GameObject owner, float distance)
+    {
+        AudioSource emitter = owner.AddComponent<AudioSource>();
+        emitter.playOnAwake = false;
+        emitter.spatialBlend = 1f;
+        emitter.dopplerLevel = 0f;
+        emitter.minDistance = 5f;
+        emitter.maxDistance = distance;
+        emitter.rolloffMode = AudioRolloffMode.Linear;
+        return emitter;
+    }
 
     private static AudioClip BuildPop()
     {
@@ -67,7 +147,7 @@ public sealed class GameAudioController : MonoBehaviour
 
     private static void Play(AudioClip clip, float volume)
     {
-        if (instance != null && instance.source != null && clip != null)
+        if (WorldEffectsEnabled && instance.source != null && clip != null)
         {
             instance.source.PlayOneShot(clip, volume);
         }
@@ -106,6 +186,9 @@ public sealed class GameAudioController : MonoBehaviour
         }
 
         AudioListener.pause = false;
+        if (music != null && music.clip != null) musicPosition = music.time;
+        if (hitClip != null) Destroy(hitClip);
+        if (transformClip != null) Destroy(transformClip);
         if (deathClip != null) Destroy(deathClip);
         instance = null;
     }

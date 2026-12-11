@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using TMPro;
@@ -13,6 +14,12 @@ public sealed partial class BalloonDogModernUI
     private const float MissionViewportHeight = 736f;
     private GameObject missionsPopup;
     private RectTransform missionsWindow;
+    private RectTransform missionsEntry;
+    private CanvasGroup missionsPanelGroup;
+    private Image missionsScrim;
+    private Image missionsBubble;
+    private Coroutine missionsTransition;
+    private float missionsReveal;
     private RectTransform missionsList;
     private TMP_Text missionsTimer;
     private TMP_Text missionsFooter;
@@ -33,17 +40,14 @@ public sealed partial class BalloonDogModernUI
         missionRows.Clear();
         missionsMenuGroup = mainScreen.GetComponent<CanvasGroup>();
         if (missionsMenuGroup == null) missionsMenuGroup = mainScreen.AddComponent<CanvasGroup>();
-        Button entry = CreateButton(mainScreen.transform,"MainMissionsButton","MISSIONS",
-            Vector2.zero,new Vector2(250f,110f),Cyan,Color.white,ShowMissionsPopup,36f);
-        RectTransform entryRect = (RectTransform)entry.transform;
-        entryRect.anchorMin = entryRect.anchorMax = new Vector2(1f,1f);
-        entryRect.anchoredPosition = new Vector2(-160f,-790f);
+        BuildMissionsEntry();
 
         RectTransform overlay = CreateRect("MissionsPopup",safeRoot);
         Stretch(overlay);
         missionsPopup = overlay.gameObject;
-        Image scrim = overlay.gameObject.AddComponent<Image>();
-        scrim.color = new Color(.015f,.08f,.22f,.60f);
+        missionsScrim = overlay.gameObject.AddComponent<Image>();
+        missionsBubble = MissionSurface(overlay,"RevealBubble",Vector2.zero,new Vector2(128f,128f),64f,
+            new Color(.16f,.94f,1f),new Color(0f,.43f,.97f));
         Button outside = overlay.gameObject.AddComponent<Button>();
         outside.transition = Selectable.Transition.None;
         outside.navigation = new Navigation { mode = Navigation.Mode.None };
@@ -51,6 +55,7 @@ public sealed partial class BalloonDogModernUI
 
         missionsWindow = CreateRect("MissionsWindow",overlay);
         SetRect(missionsWindow,Vector2.zero,new Vector2(MissionWindowWidth,MissionWindowHeight));
+        missionsPanelGroup = missionsWindow.gameObject.AddComponent<CanvasGroup>();
         Image rim = missionsWindow.gameObject.AddComponent<Image>();
         RoundMissionImage(rim,66f);
         rim.color = new Color(.02f,.37f,.72f);
@@ -118,25 +123,117 @@ public sealed partial class BalloonDogModernUI
         close.GetComponentInChildren<TMP_Text>().transform.SetAsLastSibling();
     }
 
+    private void BuildMissionsEntry()
+    {
+        missionsEntry = CreateRect("MainMissionsButton",mainScreen.transform);
+        SetRect(missionsEntry,Vector2.zero,new Vector2(128f,128f));
+        missionsEntry.anchorMin = missionsEntry.anchorMax = Vector2.one;
+        missionsEntry.anchoredPosition = new Vector2(-96f,-790f);
+        Image baseImage = missionsEntry.gameObject.AddComponent<Image>();
+        baseImage.sprite = GetCircleSprite();
+        baseImage.color = new Color(.02f,.34f,.72f);
+        AddGraphicShadow(baseImage,new Color(0f,.15f,.40f,.35f),new Vector2(0f,-7f));
+        Button entry = missionsEntry.gameObject.AddComponent<Button>();
+        entry.targetGraphic = baseImage;
+        entry.transition = Selectable.Transition.None;
+        entry.onClick.AddListener(ShowMissionsPopup);
+        entry.gameObject.AddComponent<MenuPressScale>();
+        MissionSurface(missionsEntry,"Rim",new Vector2(0f,2f),new Vector2(120f,120f),60f,
+            new Color(.70f,1f,1f),new Color(.05f,.68f,.99f));
+        MissionSurface(missionsEntry,"Face",new Vector2(0f,2f),new Vector2(108f,108f),54f,
+            new Color(.12f,.86f,1f),new Color(.02f,.40f,.95f));
+        Image shine = MissionSurface(missionsEntry,"Shine",new Vector2(-28f,39f),new Vector2(27f,7f),3.5f,
+            Color.white,new Color(.70f,1f,1f,.65f));
+        shine.rectTransform.localEulerAngles = new Vector3(0f,0f,27f);
+        // A small checklist drawn with the same rounded shapes as the menu.
+        MissionSurface(missionsEntry,"Clipboard",new Vector2(0f,-2f),new Vector2(47f,57f),10f,
+            Color.white,new Color(.80f,.97f,1f));
+        MissionSurface(missionsEntry,"Clip",new Vector2(0f,24f),new Vector2(26f,11f),5f,
+            new Color(.93f,1f,1f),new Color(.36f,.78f,1f));
+        for (int row = 0; row < 3; row++)
+        {
+            float y = 10f - row * 13f;
+            MissionSurface(missionsEntry,"TaskDot",new Vector2(-12f,y),new Vector2(6f,6f),3f,
+                new Color(.03f,.64f,.96f),new Color(.03f,.50f,.85f));
+            MissionSurface(missionsEntry,"TaskLine",new Vector2(6f,y),new Vector2(19f,5f),2.5f,
+                new Color(.12f,.70f,.99f),new Color(.03f,.51f,.92f));
+        }
+    }
+
     private void ShowMissionsPopup()
     {
         BalloonDogMissions.EnsureDay();
         missionsPopup.transform.SetAsLastSibling();
         missionsPopup.SetActive(true);
-        if (missionsMenuGroup != null) missionsMenuGroup.interactable = false;
+        missionsMenuGroup.interactable = false;
         SetMissionsTab(false);
-        FitMissionsWindow();
+        if (Application.isPlaying) BeginMissionsTransition(true);
+        else
+        {
+            missionsReveal = 1f;
+            FitMissionsWindow();
+        }
     }
+
     private void CloseMissionsPopup()
     {
+        if (missionsPopup == null || !missionsPopup.activeSelf) return;
+        if (Application.isPlaying) BeginMissionsTransition(false);
+        else HideMissionsImmediately();
+    }
+
+    private void HideMissionsImmediately()
+    {
+        if (missionsTransition != null) StopCoroutine(missionsTransition);
+        missionsTransition = null;
+        missionsReveal = 0f;
         SetActive(missionsPopup,false);
         if (missionsMenuGroup != null) missionsMenuGroup.interactable = true;
     }
+
+    private void BeginMissionsTransition(bool open)
+    {
+        if (missionsTransition != null) StopCoroutine(missionsTransition);
+        if (!open && missionsReveal <= 0f)
+        {
+            HideMissionsImmediately();
+            return;
+        }
+        missionsPanelGroup.interactable = false;
+        FitMissionsWindow();
+        missionsTransition = StartCoroutine(AnimateMissions(open));
+    }
+
+    private IEnumerator AnimateMissions(bool open)
+    {
+        float target = open ? 1f : 0f;
+        float duration = open ? .36f : .28f;
+        while (missionsReveal != target)
+        {
+            yield return null;
+            missionsReveal = Mathf.MoveTowards(missionsReveal,target,Time.unscaledDeltaTime/duration);
+            FitMissionsWindow();
+        }
+        missionsTransition = null;
+        if (open) missionsPanelGroup.interactable = true;
+        else HideMissionsImmediately();
+    }
+
     private void FitMissionsWindow()
     {
         float width = safeRoot.rect.width, height = safeRoot.rect.height;
-        float scale = Mathf.Min(1f,Mathf.Min(width/1000f,height/1580f));
-        missionsWindow.localScale = Vector3.one*Mathf.Max(.1f,scale);
+        float scale = Mathf.Max(.1f,Mathf.Min(1f,Mathf.Min(width/1000f,height/1580f)));
+        var overlay = (RectTransform)missionsPopup.transform;
+        Vector3 buttonCenter = missionsEntry.TransformPoint(missionsEntry.rect.center);
+        Vector2 origin = (Vector2)overlay.InverseTransformPoint(buttonCenter) - overlay.rect.center;
+        float travel = Mathf.SmoothStep(0f,1f,missionsReveal);
+        missionsWindow.anchoredPosition = Vector2.LerpUnclamped(origin,Vector2.zero,travel);
+        missionsWindow.localScale = Vector3.one * Mathf.Lerp(.12f,scale,travel);
+        missionsPanelGroup.alpha = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.12f,.57f,missionsReveal));
+        missionsScrim.color = new Color(.015f,.08f,.22f,.60f*travel);
+        missionsBubble.rectTransform.anchoredPosition = missionsWindow.anchoredPosition;
+        missionsBubble.rectTransform.localScale = Vector3.one * (1f + travel * 2.4f);
+        missionsBubble.canvasRenderer.SetAlpha(1f - Mathf.InverseLerp(.18f,.52f,missionsReveal));
     }
     private void SetMissionsTab(bool permanent)
     {

@@ -38,7 +38,6 @@ public sealed class GameManager : MonoBehaviour
         }
     }
     public bool IsGameOver => isGameOver;
-    public bool LastRunCompleted { get; private set; }
     public int LastScore { get; private set; }
     public double LastDistance { get; private set; }
     public int LastCoinsReward { get; private set; }
@@ -90,7 +89,6 @@ public sealed class GameManager : MonoBehaviour
 
         isGameOver = true;
         SnapshotRun();
-        LastRunCompleted = false;
         LastEndReason = reason;
         LastEndTitle = "GAME OVER";
         LastEndSummary = $"{reason}\nScore: {LastScore}\nBest: {BestScore}";
@@ -119,11 +117,6 @@ public sealed class GameManager : MonoBehaviour
         }
         if (!animated) continuePrompt.Show(this);
     }
-
-    // Legacy scene/editor integrations may still call these methods. Endless
-    // runs have no completion state or completion UI, and these calls do nothing.
-    public void TriggerLevelComplete(int baseScore, float launchDistance, int multiplier, int finalScore) { }
-    public void TriggerLevelComplete(int score) { }
 
     public void ExpireContinueOffer()
     {

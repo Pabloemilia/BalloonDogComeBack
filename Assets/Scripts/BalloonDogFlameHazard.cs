@@ -14,6 +14,7 @@ public sealed class BalloonDogFlameHazard : MonoBehaviour
     private VisualEffect effect;
     private Renderer visual;
     private FlameControl source;
+    private AudioSource jetAudio;
     private readonly Collider[] candidates = new Collider[32];
 
     public static void Install(GameObject view)
@@ -90,7 +91,21 @@ public sealed class BalloonDogFlameHazard : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (effect != null)
-            effect.pause = Time.timeScale <= 0f || GameManager.Instance != null && GameManager.Instance.IsGameOver;
+        bool frozen = Time.timeScale <= 0f || GameManager.Instance != null && GameManager.Instance.IsGameOver;
+        if (effect != null) effect.pause = frozen;
+        bool audible = !frozen && GameAudioController.WorldEffectsEnabled &&
+            source != null && source.IsEmitting && GameAudioController.IsNearCamera(transform.position,23f);
+        if (audible && jetAudio == null) jetAudio = GameAudioController.CreateFlameEmitter(gameObject);
+        if (jetAudio == null) return;
+        jetAudio.volume = Mathf.MoveTowards(jetAudio.volume,audible ? .44f : 0f,Time.unscaledDeltaTime*4f);
+        if (audible && !jetAudio.isPlaying) jetAudio.Play();
+        if (!audible && jetAudio.volume <= 0f && jetAudio.isPlaying) jetAudio.Stop();
+    }
+
+    private void OnDisable()
+    {
+        if (jetAudio == null) return;
+        jetAudio.Stop();
+        jetAudio.volume = 0f;
     }
 }

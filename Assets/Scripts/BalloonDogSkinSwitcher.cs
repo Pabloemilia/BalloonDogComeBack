@@ -79,6 +79,7 @@ public sealed class BalloonDogSkinSwitcher : MonoBehaviour
         }
 
         ApplyEquippedSkin();
+        if (Application.isPlaying) gameObject.AddComponent<BalloonDogLocomotionVisual>();
     }
 
     // The saved economy selection is authoritative, even when the legacy

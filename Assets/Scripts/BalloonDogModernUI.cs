@@ -3393,7 +3393,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
 
     private void HideAllScreens()
     {
-        CloseMissionsPopup();
+        HideMissionsImmediately();
         SetActive(mainScreen, false);
         SetActive(marketScreen, false);
         SetActive(coinPacksScreen, false);
@@ -3625,8 +3625,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
     private void ApplySavedAudioSettings()
     {
         float volume = PlayerPrefs.GetFloat(MasterVolumeKey, 0.85f);
-        bool soundEnabled = IsSoundEnabled();
-        AudioListener.volume = soundEnabled ? volume : 0f;
+        GameAudioController.SetMix(IsSoundEnabled(), volume);
     }
 
     private void RefreshPauseStats()

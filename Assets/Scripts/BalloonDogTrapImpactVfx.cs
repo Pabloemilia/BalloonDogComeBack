@@ -74,6 +74,7 @@ public sealed class BalloonDogTrapImpactVfx : MonoBehaviour
         if (hasSample && previousState == state.fullPathHash &&
             CrossedImpact(previousTime, state.normalizedTime, impactPhase))
         {
+            GameAudioController.PlayTrapImpact(dust[0] != null ? dust[0].transform.position : transform.position);
             foreach (VisualEffect effect in dust)
             {
                 if (effect == null || !effect.isActiveAndEnabled) continue;

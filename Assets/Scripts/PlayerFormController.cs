@@ -226,8 +226,8 @@ public sealed class PlayerFormController : MonoBehaviour
     {
         if (IsHelicopterActive != active)
         {
-            GameAudioController.PlayTransform();
-
+            if (active) GameAudioController.PlayTransform();
+            else GameAudioController.PlayGlideExit();
         }
 
         IsHelicopterActive = active;

@@ -1,0 +1,256 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>Animates the equipped visual while the runner retains physics control.</summary>
+[DefaultExecutionOrder(32100)]
+public sealed class BalloonDogLocomotionVisual : MonoBehaviour
+{
+    private BalloonDogSkinSwitcher skins;
+    private PlayerRunner runner;
+    private PlayerFormController form;
+    private Rigidbody body;
+    private Transform skin;
+    private Vector3 restPosition;
+    private Quaternion restRotation;
+    private MeshFilter feetFilter;
+    private Mesh originalMesh;
+    private Mesh movingMesh;
+    private Vector3[] restVertices;
+    private Vector3[] posedVertices;
+    private Vector3[] pawWeights;
+    private readonly List<PawPart> pawParts = new List<PawPart>();
+    private readonly Vector3[] pawPivots = new Vector3[4];
+    private readonly Quaternion[] pawRotations = new Quaternion[4];
+    private static readonly string[] PawNames = { "FrontLeft", "FrontRight", "RearLeft", "RearRight" };
+
+    private struct PawPart
+    {
+        public Transform transform;
+        public int paw;
+        public Vector3 localPosition;
+        public Quaternion localRotation;
+        public Vector3 skinPosition;
+        public Quaternion skinRotation;
+    }
+
+    // Front left, front right, rear left, rear right. Keep the walking
+    // footfalls staggered; the running gait groups the front and rear pairs.
+    private static readonly float[] WalkPhase = { 0f, .5f, .58f, .08f };
+    private static readonly float[] RunPhase = { 0f, .12f, .50f, .63f };
+    private readonly Vector2[] pawMotion = new Vector2[4];
+
+    private float stride;
+    private float fastestRunSpeed;
+    private float runBlend;
+    private float pace;
+    private float glide;
+    private float bank;
+    private float floatPhase;
+
+    private void Awake()
+    {
+        skins = GetComponent<BalloonDogSkinSwitcher>();
+        runner = GetComponent<PlayerRunner>();
+        form = GetComponent<PlayerFormController>();
+        body = GetComponent<Rigidbody>();
+        skins.SkinChanged += OnSkinChanged;
+        BindSkin(skins.ActiveSkinInstance);
+    }
+
+    private void OnSkinChanged(int index, GameObject visual) => BindSkin(visual);
+
+    private void BindSkin(GameObject visual)
+    {
+        RestoreSkin();
+        if (visual == null) return;
+        skin = visual.transform;
+        restPosition = skin.localPosition;
+        restRotation = skin.localRotation;
+        if (skins.CurrentSkinIndex != 0)
+        {
+            BindSeparatePaws();
+            return;
+        }
+
+        // The original dog is a single unrigged mesh. Weight the lower geometry
+        // by height and diagonal so opposite paws move together in a trot.
+        feetFilter = visual.GetComponentInChildren<MeshFilter>();
+        if (feetFilter == null || feetFilter.sharedMesh == null || !feetFilter.sharedMesh.isReadable) return;
+        originalMesh = feetFilter.sharedMesh;
+        movingMesh = Instantiate(originalMesh);
+        movingMesh.name = "Balloon Dog animated paws";
+        movingMesh.MarkDynamic();
+        restVertices = originalMesh.vertices;
+        posedVertices = new Vector3[restVertices.Length];
+        pawWeights = new Vector3[restVertices.Length];
+        Matrix4x4 toPlayer = transform.worldToLocalMatrix * feetFilter.transform.localToWorldMatrix;
+        Bounds bounds = new Bounds(toPlayer.MultiplyPoint3x4(restVertices[0]),Vector3.zero);
+        foreach (Vector3 vertex in restVertices) bounds.Encapsulate(toPlayer.MultiplyPoint3x4(vertex));
+
+        for (int i = 0; i < restVertices.Length; i++)
+        {
+            Vector3 point = toPlayer.MultiplyPoint3x4(restVertices[i]);
+            float height = Mathf.InverseLerp(bounds.min.y,bounds.max.y,point.y);
+            float lowerLeg = 1f - Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.04f,.35f,height));
+            float side = Mathf.Clamp((point.x-bounds.center.x)/Mathf.Max(.001f,bounds.extents.x*.35f),-1f,1f);
+            float end = Mathf.Clamp((point.z-bounds.center.z)/Mathf.Max(.001f,bounds.extents.z*.38f),-1f,1f);
+            pawWeights[i] = new Vector3(side,end,lowerLeg);
+        }
+
+        Bounds motionBounds = originalMesh.bounds;
+        motionBounds.Expand(motionBounds.size.magnitude*.35f);
+        movingMesh.bounds = motionBounds;
+        feetFilter.sharedMesh = movingMesh;
+    }
+
+    private void BindSeparatePaws()
+    {
+        Renderer[] renderers = skin.GetComponentsInChildren<Renderer>();
+        for (int paw = 0; paw < PawNames.Length; paw++)
+        {
+            Bounds bounds = default;
+            bool hasLeg = false;
+            foreach (Renderer renderer in renderers)
+            {
+                string name = renderer.name;
+                if (!name.StartsWith("Leg_",StringComparison.Ordinal) ||
+                    !name.Contains(PawNames[paw]) || !name.Contains("Balloon")) continue;
+                if (hasLeg) bounds.Encapsulate(renderer.bounds);
+                else bounds = renderer.bounds;
+                hasLeg = true;
+            }
+            if (!hasLeg) continue;
+            pawPivots[paw] = skin.InverseTransformPoint(new Vector3(bounds.center.x,
+                Mathf.Lerp(bounds.center.y,bounds.max.y,.82f),bounds.center.z));
+            foreach (Renderer renderer in renderers)
+            {
+                string name = renderer.name;
+                bool belongsToPaw = name.StartsWith("Leg",StringComparison.Ordinal) ||
+                    name.StartsWith("Paw",StringComparison.Ordinal) || name.StartsWith("Boot",StringComparison.Ordinal);
+                if (!belongsToPaw || !name.Contains(PawNames[paw])) continue;
+                Transform part = renderer.transform;
+                pawParts.Add(new PawPart
+                {
+                    transform = part,
+                    paw = paw,
+                    localPosition = part.localPosition,
+                    localRotation = part.localRotation,
+                    skinPosition = skin.InverseTransformPoint(part.position),
+                    skinRotation = Quaternion.Inverse(skin.rotation)*part.rotation
+                });
+            }
+        }
+    }
+
+    private void AnimateSeparatePaws(float ground, float flying)
+    {
+        for (int paw = 0; paw < PawNames.Length; paw++)
+        {
+            float side = paw % 2 == 0 ? -1f : 1f;
+            float tuck = paw < 2 ? 7f : -6f;
+            float swing = pawMotion[paw].x * Mathf.Lerp(11f,24f,runBlend)*ground;
+            float reach = Mathf.Lerp(18f,22f,Mathf.Abs(pawMotion[paw].y));
+            Quaternion spread = Quaternion.AngleAxis(side*reach*flying,transform.forward);
+            Quaternion step = Quaternion.AngleAxis(swing + tuck*flying,transform.right);
+            pawRotations[paw] = spread * step;
+        }
+        foreach (PawPart part in pawParts)
+        {
+            if (part.transform == null) continue;
+            Vector3 pivot = skin.TransformPoint(pawPivots[part.paw]);
+            Quaternion rotation = pawRotations[part.paw];
+            Vector3 rest = skin.TransformPoint(part.skinPosition);
+            part.transform.SetPositionAndRotation(pivot + rotation*(rest-pivot),rotation*skin.rotation*part.skinRotation);
+        }
+    }
+
+    private void LateUpdate()
+    {
+        if (skin == null || runner == null || body == null || Time.deltaTime <= 0f ||
+            GameManager.Instance != null && GameManager.Instance.IsGameOver) return;
+
+        Vector3 velocity = body.linearVelocity;
+        float forward = runner.enabled && runner.MovementEnabled ? Mathf.Max(0f,velocity.z) : 0f;
+        float blend = 1f - Mathf.Exp(-10f*Time.deltaTime);
+        float airborne = form != null && form.IsHelicopterActive ? 1f : 0f;
+        glide = Mathf.Lerp(glide,airborne,blend);
+        pace = Mathf.Lerp(pace,Mathf.Clamp01(forward/4f),blend);
+        bank = Mathf.Lerp(bank,-Mathf.Clamp(velocity.x/8f,-1f,1f)*8f,blend);
+        // Hit slowdowns and time spent in the air keep the gait reached in this run.
+        fastestRunSpeed = Mathf.Max(fastestRunSpeed,forward);
+        float targetGait = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(5f,12f,fastestRunSpeed));
+        runBlend = Mathf.Lerp(runBlend,targetGait,blend);
+        float cyclesPerSecond = Mathf.Lerp(1.75f,3.35f,runBlend);
+        stride = Mathf.Repeat(stride + cyclesPerSecond*pace*(1f-glide)*Time.deltaTime,1f);
+        floatPhase = Mathf.Repeat(floatPhase + Time.deltaTime*5f,Mathf.PI*2f);
+        for (int paw = 0; paw < pawMotion.Length; paw++)
+        {
+            float pawPhase = (stride+Mathf.Lerp(WalkPhase[paw],RunPhase[paw],runBlend))*Mathf.PI*2f;
+            float swing = Mathf.Sin(pawPhase);
+            float lifted = Mathf.Max(0f,Mathf.Cos(pawPhase));
+            pawMotion[paw] = new Vector2(swing,lifted*lifted);
+        }
+
+        float cycle = stride*Mathf.PI*2f;
+        float trot = Mathf.Sin(cycle);
+        float ground = pace*(1f-glide);
+        float walkLift = (1f-Mathf.Cos(2f*cycle))*.017f;
+        float runLift = Mathf.Pow(Mathf.Max(0f,Mathf.Sin(cycle-.35f)),2f)*.082f;
+        float lift = Mathf.Lerp(walkLift,runLift,runBlend)*ground;
+        float floatMotion = (.07f + Mathf.Sin(floatPhase)*.035f)*glide;
+        Vector3 up = skin.parent.InverseTransformVector(transform.up);
+        skin.localPosition = restPosition + up*(lift+floatMotion);
+        Vector3 pose = new Vector3(Mathf.Lerp(2.7f,8f,runBlend)*trot*ground - 8f*glide + Mathf.Cos(floatPhase)*2f*glide,
+            0f,bank + 2.2f*trot*ground);
+        if (skins.CurrentSkinIndex == 0) pose.z -= bank; // The classic dog's parent already banks.
+        Quaternion rotation = Quaternion.Euler(pose);
+        skin.localRotation = Quaternion.Inverse(skin.parent.rotation)*transform.rotation*rotation*
+            Quaternion.Inverse(transform.rotation)*skin.parent.rotation*restRotation;
+        if (pawParts.Count > 0) AnimateSeparatePaws(ground,glide);
+        if (movingMesh == null) return;
+
+        Vector3 step = feetFilter.transform.InverseTransformVector(transform.forward)*
+            (Mathf.Lerp(.12f,.26f,runBlend)*ground);
+        Vector3 upLocal = feetFilter.transform.InverseTransformVector(transform.up);
+        Vector3 splay = feetFilter.transform.InverseTransformVector(transform.right)*(.22f*glide);
+        float footLift = Mathf.Lerp(.065f,.13f,runBlend)*ground;
+        for (int i = 0; i < posedVertices.Length; i++)
+        {
+            Vector3 paw = pawWeights[i];
+            float right = (paw.x+1f)*.5f;
+            float front = (paw.y+1f)*.5f;
+            Vector2 frontMotion = Vector2.LerpUnclamped(pawMotion[0],pawMotion[1],right);
+            Vector2 rearMotion = Vector2.LerpUnclamped(pawMotion[2],pawMotion[3],right);
+            Vector2 motion = Vector2.LerpUnclamped(rearMotion,frontMotion,front);
+            posedVertices[i] = restVertices[i] + paw.z*(step*motion.x +
+                upLocal*(footLift*motion.y+.060f*glide) + splay*paw.x);
+        }
+        movingMesh.SetVertices(posedVertices,0,posedVertices.Length,UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds);
+    }
+
+    private void RestoreSkin()
+    {
+        if (skin != null)
+        {
+            skin.localPosition = restPosition;
+            skin.localRotation = restRotation;
+        }
+        foreach (PawPart part in pawParts)
+        {
+            if (part.transform == null) continue;
+            part.transform.SetLocalPositionAndRotation(part.localPosition,part.localRotation);
+        }
+        pawParts.Clear();
+        if (feetFilter != null && movingMesh != null) feetFilter.sharedMesh = originalMesh;
+        if (movingMesh != null) Destroy(movingMesh);
+        feetFilter = null;
+        movingMesh = null;
+    }
+
+    private void OnDestroy()
+    {
+        if (skins != null) skins.SkinChanged -= OnSkinChanged;
+        RestoreSkin();
+    }
+}
