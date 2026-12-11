@@ -71,6 +71,7 @@ internal static class BalloonDogCategoryRotor
         public Part Rotor;
         public Part Mount;
         public Part CounterRotor;
+        public Material MetallicMaterial;
     }
 
     private static Model common;
@@ -145,6 +146,10 @@ internal static class BalloonDogCategoryRotor
         if (variant == Variant.IceCrystal)
         {
             BalloonDogIceCrystalSnow.Create(parent);
+        }
+        if (variant == Variant.Khora)
+        {
+            BalloonDogKhoraChains.Attach(rotor, model.MetallicMaterial);
         }
         return rotor;
     }
@@ -287,7 +292,8 @@ internal static class BalloonDogCategoryRotor
             Model result = new Model
             {
                 Rotor = ReadPart(source, label + " Rotor", materials),
-                Mount = ReadPart(source, label + " Mount", materials)
+                Mount = ReadPart(source, label + " Mount", materials),
+                MetallicMaterial = metallicSlot >= 0 ? materials[metallicSlot] : null
             };
             if (source.BaseStream.Position < source.BaseStream.Length)
             {
