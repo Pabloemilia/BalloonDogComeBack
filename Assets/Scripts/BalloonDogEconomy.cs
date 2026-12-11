@@ -239,6 +239,20 @@ public static class BalloonDogEconomy
         return true;
     }
 
+#if UNITY_EDITOR
+    public static void UnlockAllSkinsForEditor()
+    {
+        EnsureInitialized();
+        foreach (BalloonDogSkinDefinition skin in SkinCatalog)
+        {
+            PlayerPrefs.SetInt(OwnedSkinPrefix + skin.Id, 1);
+        }
+
+        PlayerPrefs.Save();
+        Changed?.Invoke();
+    }
+#endif
+
     public static bool Equip(string skinId)
     {
         EnsureInitialized();

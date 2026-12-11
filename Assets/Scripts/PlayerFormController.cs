@@ -21,6 +21,7 @@ public sealed class PlayerFormController : MonoBehaviour
     private AirController airController;
     private BalloonDogSkinSwitcher skinSwitcher;
     private Transform spinningRotor;
+    private Transform counterRotor;
     private BalloonDogCategoryRotor.Variant rotorVariant;
     private float lastTapTime = -10f;
     private Vector2 lastTapPosition;
@@ -69,6 +70,7 @@ public sealed class PlayerFormController : MonoBehaviour
         {
             if (rotorVisual != null) rotorVisual.gameObject.SetActive(false);
             spinningRotor = null;
+            counterRotor = null;
         }
 
         rotorVisual = rotor;
@@ -116,6 +118,10 @@ public sealed class PlayerFormController : MonoBehaviour
                 620f * Time.deltaTime,
                 0f,
                 Space.Self);
+            if (counterRotor != null)
+            {
+                counterRotor.Rotate(0f, -620f * Time.deltaTime, 0f, Space.Self);
+            }
         }
     }
 
@@ -305,7 +311,7 @@ public sealed class PlayerFormController : MonoBehaviour
         rotorVisual.localRotation = Quaternion.identity;
         rotorVisual.localScale = Vector3.one;
 
-        spinningRotor = BalloonDogCategoryRotor.Create(rotorVisual, variant);
+        spinningRotor = BalloonDogCategoryRotor.Create(rotorVisual, variant, out counterRotor);
         if (spinningRotor != null)
         {
             rotorVariant = variant;

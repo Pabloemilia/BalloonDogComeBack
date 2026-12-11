@@ -4,7 +4,24 @@ using UnityEngine.Rendering;
 
 internal static class BalloonDogCategoryRotor
 {
-    public enum Variant { Legacy, Common, Uncommon, Rare }
+    public enum Variant { Legacy, Common, Uncommon, Rare, Epic, Aurora, IceCrystal, Khora }
+
+    private static readonly Color[] KhoraColors =
+    {
+        new Color(.86f, .61f, .292f),
+        new Color(.32f, .104f, .49f),
+        new Color(.176f, .056f, .282f),
+        new Color(.66f, .36f, .82f),
+        new Color(.72f, .16f, .98f)
+    };
+
+    private static readonly Color[] IceCrystalColors =
+    {
+        new Color(.58f, .77f, .94f),
+        new Color(.85f, .94f, 1f),
+        new Color(.43f, .54f, .69f),
+        new Color(.16f, .72f, .98f)
+    };
 
     private static readonly Color[] CommonColors =
     {
@@ -27,6 +44,21 @@ internal static class BalloonDogCategoryRotor
         new Color(.12f, .075f, .22f),
         new Color(.73f, .47f, .94f)
     };
+    private static readonly Color[] EpicColors =
+    {
+        new Color(.24f, .084f, .35f),
+        new Color(.12f, .75f, .79f),
+        new Color(.225f, .128f, .51f),
+        new Color(.66f, .31f, .82f),
+        new Color(.105f, .065f, .174f)
+    };
+    private static readonly Color[] AuroraColors =
+    {
+        new Color(.82f, .91f, 1f),
+        new Color(.55f, .73f, .91f),
+        new Color(.57f, .68f, .80f),
+        new Color(.32f, .88f, .98f)
+    };
 
     private sealed class Part
     {
@@ -38,11 +70,21 @@ internal static class BalloonDogCategoryRotor
     {
         public Part Rotor;
         public Part Mount;
+        public Part CounterRotor;
     }
 
     private static Model common;
     private static Model uncommon;
     private static Model rare;
+    private static Model epic;
+    private static Model aurora;
+    private static Model iceCrystal;
+    private static Model khora;
+    private static Mesh auroraHaloMesh;
+    private static Mesh iceCrystalHaloMesh;
+    private static Material auroraHaloMaterial;
+    private static Mesh khoraHaloMesh;
+    private static Material khoraHaloMaterial;
 
     public static Variant ResolveVariant(string skinId)
     {
@@ -58,17 +100,31 @@ internal static class BalloonDogCategoryRotor
             "skin_clown" or "skin_dino" or "skin_honey" or "skin_pirate" or
             "skin_emeraldsmall_Rigged" or "skin_smallstorm_Rigged" or "skin_worker" or
             "skin_PearlDog_Rigged" => Variant.Rare,
+            "skin_cyber" or "skin_devil" or "skin_traxex" or "skin_ObsidianPhoenix_Rigged" or
+            "skin_EmeraldDog_Rigged" or "skin_StormDog_Rigged" or "skin_CelestialDog_Rigged" or
+            "skin_candy" => Variant.Epic,
+            "skin_aurora" => Variant.Aurora,
+            "skin_icecrystall" => Variant.IceCrystal,
+            "skin_khora" => Variant.Khora,
             _ => Variant.Legacy
         };
     }
 
-    public static Transform Create(Transform parent, Variant variant)
+    public static Transform Create(Transform parent, Variant variant, out Transform counterRotor)
     {
+        counterRotor = null;
         Model model = variant switch
         {
             Variant.Common => common ??= LoadParts("BalloonDogCommonRotor", "Common", CommonColors),
             Variant.Uncommon => uncommon ??= LoadParts("BalloonDogUncommonRotor", "Uncommon", UncommonColors),
             Variant.Rare => rare ??= LoadParts("BalloonDogRareRotor", "Rare", RareColors),
+            Variant.Epic => epic ??= LoadParts("BalloonDogEpicRotor", "Epic", EpicColors, .32f),
+            Variant.Aurora => aurora ??= LoadParts("BalloonDogAuroraRotor", "Aurora", AuroraColors,
+                .56f, shimmerSlot: 3),
+            Variant.IceCrystal => iceCrystal ??= LoadParts("BalloonDogIceCrystalRotor", "Ice Crystal",
+                IceCrystalColors, .44f, shimmerSlot: 3, shimmerResource: "BalloonDogIceCrystalShimmer"),
+            Variant.Khora => khora ??= LoadParts("BalloonDogKhoraRotor", "Khora",
+                KhoraColors, .53f, shimmerSlot: 4, shimmerResource: "BalloonDogKhoraShimmer", metallicSlot: 0),
             _ => null
         };
         if (model == null)
@@ -77,10 +133,126 @@ internal static class BalloonDogCategoryRotor
         }
 
         CreatePart(variant + " Rotor Mount", model.Mount, parent);
-        return CreatePart(variant + " Spinning Rotor", model.Rotor, parent);
+        if (model.CounterRotor != null)
+        {
+            counterRotor = CreatePart(variant + " Counter Rotor", model.CounterRotor, parent);
+        }
+        Transform rotor = CreatePart(variant + " Spinning Rotor", model.Rotor, parent);
+        if (variant == Variant.Aurora || variant == Variant.Khora || variant == Variant.IceCrystal)
+        {
+            CreateHalo(rotor, variant);
+        }
+        if (variant == Variant.IceCrystal)
+        {
+            BalloonDogIceCrystalSnow.Create(parent);
+        }
+        return rotor;
     }
 
-    private static Model LoadParts(string resourceName, string label, Color[] colors)
+    private static void CreateHalo(Transform parent, Variant variant)
+    {
+        bool isKhora = variant == Variant.Khora;
+        ref Material material = ref (isKhora ? ref khoraHaloMaterial : ref auroraHaloMaterial);
+        if (material == null)
+        {
+            Shader shader = Resources.Load<Shader>(isKhora ? "BalloonDogKhoraHalo" : "BalloonDogAuroraHalo");
+            if (shader == null || !shader.isSupported)
+            {
+                return;
+            }
+
+            material = new Material(shader) { name = isKhora ? "Khora Halo" : "Aurora Halo" };
+        }
+
+        Mesh mesh = variant switch
+        {
+            Variant.Khora => khoraHaloMesh ??= BuildHaloBillboards(true),
+            Variant.IceCrystal => iceCrystalHaloMesh ??= BalloonDogIceCrystalSnow.BuildHaloMesh(),
+            _ => auroraHaloMesh ??= BuildHaloBillboards(false)
+        };
+
+        GameObject halo = new GameObject("Crystal and Tip Halos", typeof(MeshFilter), typeof(MeshRenderer));
+        halo.layer = parent.gameObject.layer;
+        halo.transform.SetParent(parent, false);
+        halo.GetComponent<MeshFilter>().sharedMesh = mesh;
+        MeshRenderer renderer = halo.GetComponent<MeshRenderer>();
+        renderer.sharedMaterial = material;
+        renderer.shadowCastingMode = ShadowCastingMode.Off;
+        renderer.receiveShadows = false;
+        renderer.lightProbeUsage = LightProbeUsage.Off;
+        renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
+    }
+
+    private static Mesh BuildHaloBillboards(bool isKhora)
+    {
+        int count = isKhora ? 7 : 5;
+        Vector3[] centers = new Vector3[count * 4];
+        Vector2[] corners = new Vector2[centers.Length];
+        Vector2[] settings = new Vector2[centers.Length];
+        int[] indices = new int[count * 6];
+        Vector2[] square = { new Vector2(-1f, -1f), new Vector2(1f, -1f),
+            new Vector2(1f, 1f), new Vector2(-1f, 1f) };
+
+        for (int mark = 0; mark < count; mark++)
+        {
+            Vector3 center = new Vector3(0f, .645f, 0f);
+            float radius = .24f;
+            if (isKhora && mark > 0)
+            {
+                bool tip = mark >= 4;
+                int blade = (mark - 1) % 3;
+                Quaternion angle = Quaternion.Euler(0f, 72f + 120f * blade, 0f);
+                center = angle * (tip ? new Vector3(.457f, .574f, 1.758f) : new Vector3(-.005f, .595f, .478f));
+                radius = tip ? .132f : .15f;
+            }
+            else if (isKhora)
+            {
+                center = new Vector3(0f, .849f, 0f);
+                radius = .30f;
+            }
+            else if (mark > 0)
+            {
+                int blade = mark - 1;
+                bool longBlade = blade % 2 == 0;
+                Quaternion angle = Quaternion.Euler(0f, 45f + 90f * blade, 0f);
+                center = angle * new Vector3(longBlade ? .30f : .25f, .575f, longBlade ? 1.40f : .966f);
+                radius = .135f;
+            }
+
+            int first = mark * 4;
+            for (int corner = 0; corner < 4; corner++)
+            {
+                centers[first + corner] = center;
+                corners[first + corner] = square[corner];
+                settings[first + corner] = new Vector2(radius, mark);
+            }
+
+            int face = mark * 6;
+            indices[face] = first;
+            indices[face + 1] = first + 1;
+            indices[face + 2] = first + 2;
+            indices[face + 3] = first;
+            indices[face + 4] = first + 2;
+            indices[face + 5] = first + 3;
+        }
+
+        Mesh mesh = new Mesh
+        {
+            name = isKhora ? "Khora Halo Billboards" : "Aurora Halo Billboards",
+            vertices = centers,
+            uv = corners,
+            uv2 = settings,
+            triangles = indices,
+            bounds = new Bounds(new Vector3(0f, .65f, 0f),
+                isKhora ? new Vector3(4.2f, 1.1f, 4.2f) : new Vector3(3.6f, .8f, 3.6f))
+        };
+        mesh.UploadMeshData(true);
+        return mesh;
+    }
+
+    private static Model LoadParts(string resourceName, string label, Color[] colors,
+        float smoothness = .68f, int shimmerSlot = -1, string shimmerResource = "BalloonDogAuroraShimmer",
+        int metallicSlot = -1)
     {
         TextAsset model = Resources.Load<TextAsset>(resourceName);
         Shader shader = Shader.Find("Universal Render Pipeline/Lit");
@@ -90,25 +262,38 @@ internal static class BalloonDogCategoryRotor
             return null;
         }
 
+        Shader shimmerShader = shimmerSlot >= 0 ? Resources.Load<Shader>(shimmerResource) : null;
         Material[] materials = new Material[colors.Length];
         for (int index = 0; index < materials.Length; index++)
         {
+            if (index == shimmerSlot && shimmerShader != null && shimmerShader.isSupported)
+            {
+                materials[index] = new Material(shimmerShader) { name = label + " Rotor Shimmer" };
+                continue;
+            }
+
             Material material = new Material(shader)
             {
                 name = label + " Rotor Material " + index,
                 color = colors[index]
             };
-            if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", .68f);
+            if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", smoothness);
+            if (index == metallicSlot && material.HasProperty("_Metallic")) material.SetFloat("_Metallic", .42f);
             materials[index] = material;
         }
 
         using (BinaryReader source = new BinaryReader(new MemoryStream(model.bytes)))
         {
-            return new Model
+            Model result = new Model
             {
                 Rotor = ReadPart(source, label + " Rotor", materials),
                 Mount = ReadPart(source, label + " Mount", materials)
             };
+            if (source.BaseStream.Position < source.BaseStream.Length)
+            {
+                result.CounterRotor = ReadPart(source, label + " Counter Rotor", materials);
+            }
+            return result;
         }
     }
 

@@ -1,11 +1,18 @@
 using UnityEditor;
 using UnityEngine;
 
-/// <summary>Applies the requested adjustment only to the local editor save, on demand.</summary>
+/// <summary>Applies local save adjustments on demand in the Unity Editor.</summary>
 public static class BalloonDogLocalSaveAdjustment
 {
     private const string MenuPath = "Balloon Dog/Developer/Reset My Skins + Add 100000 Coins";
     private const string AppliedKey = "BalloonDog.Editor.SkinResetAnd100000Coins.20261025.v1";
+
+    [MenuItem("Balloon Dog/Developer/Unlock All Skins")]
+    private static void UnlockAllSkins()
+    {
+        BalloonDogEconomy.UnlockAllSkinsForEditor();
+        Debug.Log($"All {BalloonDogEconomy.Skins.Length} skins unlocked in the local editor save.");
+    }
 
     [MenuItem(MenuPath)]
     public static void ApplyOnce()
