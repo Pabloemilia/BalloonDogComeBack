@@ -19,6 +19,9 @@ public sealed class PlayerFormController : MonoBehaviour
 
     private Rigidbody playerRigidbody;
     private AirController airController;
+    private BalloonDogSkinSwitcher skinSwitcher;
+    private Transform spinningRotor;
+    private BalloonDogCategoryRotor.Variant rotorVariant;
     private float lastTapTime = -10f;
     private Vector2 lastTapPosition;
 
@@ -33,17 +36,41 @@ public sealed class PlayerFormController : MonoBehaviour
     {
         playerRigidbody = GetComponent<Rigidbody>();
         airController = GetComponent<AirController>();
+        skinSwitcher = GetComponent<BalloonDogSkinSwitcher>();
 
         if (rotorVisual != null)
         {
-            BuildBalloonRotor();
+            RefreshRotor();
             PositionRotorOnHead();
             rotorVisual.gameObject.SetActive(false);
         }
     }
 
+    private void OnEnable()
+    {
+        if (skinSwitcher != null)
+        {
+            skinSwitcher.SkinChanged += OnSkinChanged;
+        }
+    }
+
+    private void OnSkinChanged(int index, GameObject skin)
+    {
+        if (IsHelicopterActive)
+        {
+            RefreshRotor();
+            PositionRotorOnHead();
+        }
+    }
+
     public void ConfigureRotor(Transform rotor)
     {
+        if (rotorVisual != rotor)
+        {
+            if (rotorVisual != null) rotorVisual.gameObject.SetActive(false);
+            spinningRotor = null;
+        }
+
         rotorVisual = rotor;
 
         if (rotorVisual == null)
@@ -51,7 +78,7 @@ public sealed class PlayerFormController : MonoBehaviour
             return;
         }
 
-        BuildBalloonRotor();
+        RefreshRotor();
         PositionRotorOnHead();
         rotorVisual.gameObject.SetActive(IsHelicopterActive);
     }
@@ -80,11 +107,11 @@ public sealed class PlayerFormController : MonoBehaviour
         // Eski davranış: helikopter saniyede 18 hava tüketir.
         airController.RemoveAir(airDrainPerSecond * Time.deltaTime);
 
-        if (rotorVisual != null)
+        if (spinningRotor != null)
         {
             PositionRotorOnHead();
 
-            rotorVisual.Rotate(
+            spinningRotor.Rotate(
                 0f,
                 620f * Time.deltaTime,
                 0f,
@@ -235,6 +262,7 @@ public sealed class PlayerFormController : MonoBehaviour
 
         if (active)
         {
+            RefreshRotor();
             PositionRotorOnHead();
         }
         else
@@ -250,9 +278,15 @@ public sealed class PlayerFormController : MonoBehaviour
         }
     }
 
-    private void BuildBalloonRotor()
+    private void RefreshRotor()
     {
         if (rotorVisual == null)
+        {
+            return;
+        }
+
+        BalloonDogCategoryRotor.Variant variant = BalloonDogCategoryRotor.ResolveVariant(BalloonDogEconomy.EquippedSkinId);
+        if (spinningRotor != null && variant == rotorVariant)
         {
             return;
         }
@@ -271,6 +305,20 @@ public sealed class PlayerFormController : MonoBehaviour
         rotorVisual.localRotation = Quaternion.identity;
         rotorVisual.localScale = Vector3.one;
 
+        spinningRotor = BalloonDogCategoryRotor.Create(rotorVisual, variant);
+        if (spinningRotor != null)
+        {
+            rotorVariant = variant;
+            return;
+        }
+
+        rotorVariant = BalloonDogCategoryRotor.Variant.Legacy;
+        spinningRotor = rotorVisual;
+        BuildLegacyRotor();
+    }
+
+    private void BuildLegacyRotor()
+    {
         // Şişirilmiş yuvarlak göbek.
         CreateBalloonSphere(
             rotorVisual,
@@ -336,8 +384,10 @@ public sealed class PlayerFormController : MonoBehaviour
             return;
         }
 
-        Transform model =
-            transform.Find("BalloonDogModel");
+        bool usingCategoryRotor = rotorVariant != BalloonDogCategoryRotor.Variant.Legacy;
+        Transform model = usingCategoryRotor && skinSwitcher != null && skinSwitcher.ActiveSkinInstance != null
+            ? skinSwitcher.ActiveSkinInstance.transform
+            : transform.Find("BalloonDogModel");
 
         float topY = 1.40f;
         float centerX = 0f;
@@ -383,7 +433,7 @@ public sealed class PlayerFormController : MonoBehaviour
 
                 centerX = localHeadTop.x;
                 centerZ = localHeadTop.z;
-                topY = localHeadTop.y + 0.26f;
+                topY = localHeadTop.y + (usingCategoryRotor ? .015f : .26f);
             }
         }
 
@@ -539,6 +589,11 @@ public sealed class PlayerFormController : MonoBehaviour
 
     private void OnDisable()
     {
+        if (skinSwitcher != null)
+        {
+            skinSwitcher.SkinChanged -= OnSkinChanged;
+        }
+
         IsHelicopterActive = false;
 
         if (playerRigidbody != null)

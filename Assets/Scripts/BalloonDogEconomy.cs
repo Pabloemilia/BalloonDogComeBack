@@ -49,7 +49,7 @@ public static class BalloonDogEconomy
     public const int StartingCasePrice = 50 * CoinScale;
     public const int MaximumCasePrice = 600 * CoinScale;
 
-    // These IDs match the fifteen existing prefab names in the player's switcher.
+    // These IDs match the prefab names in the player's switcher.
     private static readonly BalloonDogSkinDefinition[] SkinCatalog =
     {
         new BalloonDogSkinDefinition("classic", "CLASSIC", 0,
@@ -68,7 +68,28 @@ public static class BalloonDogEconomy
         ModelSkin("skin_pirate", "PIRATE", new Color(.30f, .21f, .15f), BalloonDogSkinRarity.Legendary),
         ModelSkin("skin_rainbow", "RAINBOW", new Color(.65f, .58f, 1f), BalloonDogSkinRarity.Legendary),
         ModelSkin("skin_traxex", "TRAXEX", new Color(.20f, .48f, .90f), BalloonDogSkinRarity.Legendary),
-        ModelSkin("skin_watermelon", "WATERMELON", new Color(.24f, .75f, .32f), BalloonDogSkinRarity.Legendary)
+        ModelSkin("skin_watermelon", "WATERMELON", new Color(.24f, .75f, .32f), BalloonDogSkinRarity.Legendary),
+        ModelSkin("skin_Baker_Rigged", "BAKER", new Color(.93f, .51f, .58f), BalloonDogSkinRarity.Common),
+        ModelSkin("skin_CelestialDog_Rigged", "CELESTIAL DOG", new Color(.53f, .31f, .82f), BalloonDogSkinRarity.Common),
+        ModelSkin("skin_ConstructionWorker_Rigged", "CONSTRUCTION WORKER", new Color(1f, .65f, .12f), BalloonDogSkinRarity.Common),
+        ModelSkin("skin_EmberStripe_Rigged", "EMBER STRIPE", new Color(.87f, .14f, .11f), BalloonDogSkinRarity.Common),
+        ModelSkin("skin_EmeraldDog_Rigged", "EMERALD DOG", new Color(.11f, .60f, .32f), BalloonDogSkinRarity.Common),
+        ModelSkin("skin_Firefighter_Rigged", "FIREFIGHTER", new Color(.86f, .12f, .14f), BalloonDogSkinRarity.Common),
+        ModelSkin("skin_FrostTrim_Rigged", "FROST TRIM", new Color(.51f, .83f, .97f), BalloonDogSkinRarity.Common),
+        ModelSkin("skin_Gardener_Rigged", "GARDENER", new Color(.40f, .63f, .25f), BalloonDogSkinRarity.Common),
+        ModelSkin("skin_MidnightStars_Rigged", "MIDNIGHT STARS", new Color(.14f, .22f, .45f), BalloonDogSkinRarity.Common),
+        ModelSkin("skin_ObsidianPhoenix_Rigged", "OBSIDIAN PHOENIX", new Color(.44f, .14f, .20f), BalloonDogSkinRarity.Common),
+        ModelSkin("skin_OceanPearl_Rigged", "OCEAN PEARL", new Color(.22f, .68f, .62f), BalloonDogSkinRarity.Common),
+        ModelSkin("skin_PearlDog_Rigged", "PEARL DOG", new Color(.89f, .79f, .92f), BalloonDogSkinRarity.Common),
+        ModelSkin("skin_PostalCarrier_Rigged", "POSTAL CARRIER", new Color(.25f, .42f, .70f), BalloonDogSkinRarity.Common),
+        ModelSkin("skin_RainyDay_Rigged", "RAINY DAY", new Color(.96f, .77f, .14f), BalloonDogSkinRarity.Common),
+        ModelSkin("skin_Sailor_Rigged", "SAILOR", new Color(.21f, .33f, .60f), BalloonDogSkinRarity.Common),
+        ModelSkin("skin_SakuraBloomDog_Rigged", "SAKURA BLOOM DOG", new Color(.95f, .57f, .75f), BalloonDogSkinRarity.Common),
+        ModelSkin("skin_StormDog_Rigged", "STORM DOG", new Color(.39f, .45f, .67f), BalloonDogSkinRarity.Common),
+        ModelSkin("skin_emeraldsmall_Rigged", "SMALL EMERALD", new Color(.18f, .70f, .39f), BalloonDogSkinRarity.Common),
+        ModelSkin("skin_icecrystall", "ICE CRYSTAL", new Color(.59f, .81f, .97f), BalloonDogSkinRarity.Common),
+        ModelSkin("skin_smallstorm_Rigged", "SMALL STORM", new Color(.50f, .56f, .78f), BalloonDogSkinRarity.Common),
+        ModelSkin("skin_worker", "WORKER", new Color(.84f, .58f, .29f), BalloonDogSkinRarity.Common)
     };
 
     private static BalloonDogSkinDefinition ModelSkin(string id, string name, Color swatch, BalloonDogSkinRarity rarity) =>
