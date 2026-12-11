@@ -291,7 +291,9 @@ public sealed class PlayerFormController : MonoBehaviour
             return;
         }
 
-        BalloonDogCategoryRotor.Variant variant = BalloonDogCategoryRotor.ResolveVariant(BalloonDogEconomy.EquippedSkinId);
+        string activeSkinId = skinSwitcher != null ? skinSwitcher.CurrentSkinId : null;
+        BalloonDogCategoryRotor.Variant variant = BalloonDogCategoryRotor.ResolveVariant(
+            string.IsNullOrEmpty(activeSkinId) ? BalloonDogEconomy.EquippedSkinId : activeSkinId);
         if (spinningRotor != null && variant == rotorVariant)
         {
             return;
@@ -406,6 +408,10 @@ public sealed class PlayerFormController : MonoBehaviour
 
             bool hasBounds = false;
             Bounds combinedBounds = default;
+            bool fitToHead = rotorVariant == BalloonDogCategoryRotor.Variant.Aurora ||
+                rotorVariant == BalloonDogCategoryRotor.Variant.Arlecchino;
+            Renderer head = null;
+            float earsTop = float.NegativeInfinity;
 
             foreach (Renderer modelRenderer in renderers)
             {
@@ -425,14 +431,22 @@ public sealed class PlayerFormController : MonoBehaviour
                 {
                     combinedBounds.Encapsulate(modelRenderer.bounds);
                 }
+
+                if (fitToHead && modelRenderer.name == "Head_Cranium")
+                {
+                    head = modelRenderer;
+                }
+                else if (fitToHead && modelRenderer.name.StartsWith("Ear_", System.StringComparison.Ordinal))
+                {
+                    earsTop = Mathf.Max(earsTop, modelRenderer.bounds.max.y);
+                }
             }
 
             if (hasBounds)
             {
-                Vector3 worldHeadTop = new Vector3(
-                    combinedBounds.center.x,
-                    combinedBounds.max.y,
-                    combinedBounds.center.z);
+                Bounds anchor = head != null ? head.bounds : combinedBounds;
+                float anchorTop = head != null ? Mathf.Max(anchor.max.y, earsTop) : anchor.max.y;
+                Vector3 worldHeadTop = new Vector3(anchor.center.x, anchorTop, anchor.center.z);
 
                 Vector3 localHeadTop =
                     transform.InverseTransformPoint(worldHeadTop);

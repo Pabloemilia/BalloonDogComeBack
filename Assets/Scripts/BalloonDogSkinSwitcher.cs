@@ -39,6 +39,7 @@ public sealed class BalloonDogSkinSwitcher : MonoBehaviour
     private int PrefabIndexOffset => HasStarterVisual ? 1 : 0;
 
     public int CurrentSkinIndex => currentSkinIndex;
+    public string CurrentSkinId => EconomySkinId(currentSkinIndex);
     public int SkinCount => PrefabIndexOffset +
                             (skinPrefabs != null ? skinPrefabs.Count : 0);
     public GameObject ActiveSkinInstance => activeSkinInstance;

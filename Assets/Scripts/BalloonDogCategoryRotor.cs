@@ -4,7 +4,26 @@ using UnityEngine.Rendering;
 
 internal static class BalloonDogCategoryRotor
 {
-    public enum Variant { Legacy, Common, Uncommon, Rare, Epic, Aurora, IceCrystal, Khora }
+    public enum Variant { Legacy, Common, Uncommon, Rare, Epic, Aurora, IceCrystal, Khora, Ninetail, Arlecchino }
+
+    private static readonly Color[] ArlecchinoColors =
+    {
+        new Color(.071f, .059f, .081f),
+        new Color(.88f, .83f, .81f),
+        new Color(.45f, .021f, .049f),
+        new Color(.97f, .045f, .080f)
+    };
+
+    private static readonly Color[] NinetailColors =
+    {
+        new Color(.81f, .51f, .38f),
+        new Color(.99f, .83f, .85f),
+        new Color(.94f, .26f, .51f),
+        new Color(.23f, .88f, .90f),
+        new Color(.99f, .27f, .16f),
+        new Color(1f, .86f, .51f),
+        new Color(.47f, .19f, .116f)
+    };
 
     private static readonly Color[] KhoraColors =
     {
@@ -71,6 +90,7 @@ internal static class BalloonDogCategoryRotor
         public Part Rotor;
         public Part Mount;
         public Part CounterRotor;
+        public Part Lantern;
         public Material MetallicMaterial;
     }
 
@@ -81,6 +101,8 @@ internal static class BalloonDogCategoryRotor
     private static Model aurora;
     private static Model iceCrystal;
     private static Model khora;
+    private static Model ninetail;
+    private static Model arlecchino;
     private static Mesh auroraHaloMesh;
     private static Mesh iceCrystalHaloMesh;
     private static Material auroraHaloMaterial;
@@ -105,8 +127,10 @@ internal static class BalloonDogCategoryRotor
             "skin_EmeraldDog_Rigged" or "skin_StormDog_Rigged" or "skin_CelestialDog_Rigged" or
             "skin_candy" => Variant.Epic,
             "skin_aurora" => Variant.Aurora,
+            "skin_archleenio" => Variant.Arlecchino,
             "skin_icecrystall" => Variant.IceCrystal,
             "skin_khora" => Variant.Khora,
+            "skin_N\u0130NETA\u0130L" => Variant.Ninetail,
             _ => Variant.Legacy
         };
     }
@@ -122,10 +146,14 @@ internal static class BalloonDogCategoryRotor
             Variant.Epic => epic ??= LoadParts("BalloonDogEpicRotor", "Epic", EpicColors, .32f),
             Variant.Aurora => aurora ??= LoadParts("BalloonDogAuroraRotor", "Aurora", AuroraColors,
                 .56f, shimmerSlot: 3),
+            Variant.Arlecchino => arlecchino ??= LoadParts("BalloonDogArlecchinoRotor", "Arlecchino",
+                ArlecchinoColors, .53f, shimmerSlot: 3, shimmerResource: "BalloonDogArlecchinoShimmer", metallicSlot: 0),
             Variant.IceCrystal => iceCrystal ??= LoadParts("BalloonDogIceCrystalRotor", "Ice Crystal",
                 IceCrystalColors, .44f, shimmerSlot: 3, shimmerResource: "BalloonDogIceCrystalShimmer"),
             Variant.Khora => khora ??= LoadParts("BalloonDogKhoraRotor", "Khora",
                 KhoraColors, .53f, shimmerSlot: 4, shimmerResource: "BalloonDogKhoraShimmer", metallicSlot: 0),
+            Variant.Ninetail => ninetail ??= LoadParts("BalloonDogNinetailRotor", "Ninetail",
+                NinetailColors, .61f, metallicSlot: 0, hasLantern: true, materialOverride: CreateNinetailMaterial),
             _ => null
         };
         if (model == null)
@@ -143,6 +171,10 @@ internal static class BalloonDogCategoryRotor
         {
             CreateHalo(rotor, variant);
         }
+        if (variant == Variant.Aurora || variant == Variant.Arlecchino)
+        {
+            BalloonDogLegendaryRotorRibbons.Attach(rotor, variant == Variant.Aurora);
+        }
         if (variant == Variant.IceCrystal)
         {
             BalloonDogIceCrystalSnow.Create(parent);
@@ -151,7 +183,35 @@ internal static class BalloonDogCategoryRotor
         {
             BalloonDogKhoraChains.Attach(rotor, model.MetallicMaterial);
         }
+        if (variant == Variant.Ninetail && model.Lantern != null)
+        {
+            Transform[] lanterns = new Transform[3];
+            for (int index = 0; index < lanterns.Length; index++)
+            {
+                lanterns[index] = CreatePart("Ninetail Sakura Lantern", model.Lantern, rotor);
+            }
+            BalloonDogNinetailLanterns.Attach(rotor, lanterns);
+        }
         return rotor;
+    }
+
+    private static Material CreateNinetailMaterial(int slot)
+    {
+        if (slot < 2 || slot > 5)
+        {
+            return null;
+        }
+
+        Shader shader = Resources.Load<Shader>("BalloonDogNinetailGlow");
+        if (shader == null || !shader.isSupported)
+        {
+            return null;
+        }
+
+        Material material = new Material(shader) { name = "Ninetail Glow " + slot };
+        material.SetColor("_Tint", NinetailColors[slot]);
+        material.SetFloat("_Mode", slot - 2);
+        return material;
     }
 
     private static void CreateHalo(Transform parent, Variant variant)
@@ -257,7 +317,7 @@ internal static class BalloonDogCategoryRotor
 
     private static Model LoadParts(string resourceName, string label, Color[] colors,
         float smoothness = .68f, int shimmerSlot = -1, string shimmerResource = "BalloonDogAuroraShimmer",
-        int metallicSlot = -1)
+        int metallicSlot = -1, bool hasLantern = false, System.Func<int, Material> materialOverride = null)
     {
         TextAsset model = Resources.Load<TextAsset>(resourceName);
         Shader shader = Shader.Find("Universal Render Pipeline/Lit");
@@ -271,6 +331,13 @@ internal static class BalloonDogCategoryRotor
         Material[] materials = new Material[colors.Length];
         for (int index = 0; index < materials.Length; index++)
         {
+            Material custom = materialOverride?.Invoke(index);
+            if (custom != null)
+            {
+                materials[index] = custom;
+                continue;
+            }
+
             if (index == shimmerSlot && shimmerShader != null && shimmerShader.isSupported)
             {
                 materials[index] = new Material(shimmerShader) { name = label + " Rotor Shimmer" };
@@ -297,7 +364,15 @@ internal static class BalloonDogCategoryRotor
             };
             if (source.BaseStream.Position < source.BaseStream.Length)
             {
-                result.CounterRotor = ReadPart(source, label + " Counter Rotor", materials);
+                Part extra = ReadPart(source, label + (hasLantern ? " Lantern" : " Counter Rotor"), materials);
+                if (hasLantern)
+                {
+                    result.Lantern = extra;
+                }
+                else
+                {
+                    result.CounterRotor = extra;
+                }
             }
             return result;
         }
