@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 /// <summary>Animates the equipped visual while the runner retains physics control.</summary>
 [DefaultExecutionOrder(32100)]
@@ -23,6 +24,58 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
     private readonly Vector3[] pawPivots = new Vector3[4];
     private readonly Quaternion[] pawRotations = new Quaternion[4];
     private static readonly string[] PawNames = { "FrontLeft", "FrontRight", "RearLeft", "RearRight" };
+
+    private PhoenixWing leftWing;
+    private PhoenixWing rightWing;
+    private SkinnedMeshRenderer phoenixRenderer;
+    private Bounds phoenixRestBounds;
+    private ShadowCastingMode phoenixRestShadowMode;
+    private float wingPhase;
+
+    private readonly struct PhoenixWing
+    {
+        private readonly Transform bone;
+        private readonly Quaternion restRotation;
+        private readonly Vector3 restScale;
+        private readonly Quaternion groundRotation;
+        private readonly Quaternion flightRotation;
+        private readonly Vector3 liftAxis;
+
+        public PhoenixWing(Transform bone, Transform player, Transform skin)
+        {
+            this.bone = bone;
+            restRotation = bone.localRotation;
+            restScale = bone.localScale;
+
+            Transform parent = bone.parent;
+            float side = Mathf.Sign(Vector3.Dot(bone.position - skin.position, player.right));
+            Vector3 baseDirection = restRotation * Vector3.up;
+            Vector3 rearward = -player.forward + player.right * (side * .24f);
+            Vector3 open = player.right * side - player.forward * .34f + player.up * .32f;
+            groundRotation = Quaternion.FromToRotation(baseDirection, parent.InverseTransformDirection(rearward)) * restRotation;
+            flightRotation = Quaternion.FromToRotation(baseDirection, parent.InverseTransformDirection(open)) * restRotation;
+            liftAxis = parent.InverseTransformDirection(player.forward) * side;
+        }
+
+        public void Pose(float flight, float phase)
+        {
+            if (bone == null) return;
+            Quaternion pose = Quaternion.Slerp(groundRotation, flightRotation, flight);
+            float lift = Mathf.Sin(phase) * 7f * flight;
+            bone.localRotation = Quaternion.AngleAxis(lift, liftAxis) * pose;
+
+            float stretch = (.07f - Mathf.Cos(phase) * .012f) * flight;
+            float width = 1f + .02f * flight;
+            bone.localScale = Vector3.Scale(restScale, new Vector3(width, 1f + stretch, width));
+        }
+
+        public void Restore()
+        {
+            if (bone == null) return;
+            bone.localRotation = restRotation;
+            bone.localScale = restScale;
+        }
+    }
 
     private struct PawPart
     {
@@ -70,6 +123,7 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
         if (skins.CurrentSkinIndex != 0)
         {
             BindSeparatePaws();
+            if (skins.CurrentSkinId == "skin_ObsidianPhoenix_Rigged") BindPhoenixWings(visual);
             return;
         }
 
@@ -102,6 +156,35 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
         motionBounds.Expand(motionBounds.size.magnitude*.35f);
         movingMesh.bounds = motionBounds;
         feetFilter.sharedMesh = movingMesh;
+    }
+
+    private void BindPhoenixWings(GameObject visual)
+    {
+        SkinnedMeshRenderer renderer = visual.GetComponentInChildren<SkinnedMeshRenderer>();
+        if (renderer == null) return;
+
+        Transform left = null;
+        Transform right = null;
+        foreach (Transform bone in renderer.bones)
+        {
+            if (bone == null) continue;
+            if (bone.name == "wing.Left") left = bone;
+            if (bone.name == "wing.Right") right = bone;
+        }
+        if (left == null || right == null) return;
+
+        leftWing = new PhoenixWing(left, transform, skin);
+        rightWing = new PhoenixWing(right, transform, skin);
+        phoenixRenderer = renderer;
+        phoenixRestBounds = renderer.localBounds;
+        phoenixRestShadowMode = renderer.shadowCastingMode;
+        renderer.shadowCastingMode = ShadowCastingMode.On;
+        Bounds flightBounds = phoenixRestBounds;
+        flightBounds.Expand(phoenixRestBounds.size.magnitude * .30f);
+        renderer.localBounds = flightBounds;
+        wingPhase = 0f;
+        leftWing.Pose(0f, 0f);
+        rightWing.Pose(0f, 0f);
     }
 
     private void BindSeparatePaws()
@@ -208,6 +291,15 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
         skin.localRotation = Quaternion.Inverse(skin.parent.rotation)*transform.rotation*rotation*
             Quaternion.Inverse(transform.rotation)*skin.parent.rotation*restRotation;
         if (pawParts.Count > 0) AnimateSeparatePaws(ground,glide);
+        if (phoenixRenderer != null)
+        {
+            float flight = Mathf.SmoothStep(0f, 1f, glide);
+            wingPhase = flight > .001f
+                ? Mathf.Repeat(wingPhase + Time.deltaTime * 5f, Mathf.PI * 2f)
+                : 0f;
+            leftWing.Pose(flight, wingPhase);
+            rightWing.Pose(flight, wingPhase);
+        }
         if (movingMesh == null) return;
 
         Vector3 step = feetFilter.transform.InverseTransformVector(transform.forward)*
@@ -231,6 +323,17 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
 
     private void RestoreSkin()
     {
+        if (phoenixRenderer != null)
+        {
+            leftWing.Restore();
+            rightWing.Restore();
+            phoenixRenderer.localBounds = phoenixRestBounds;
+            phoenixRenderer.shadowCastingMode = phoenixRestShadowMode;
+        }
+        phoenixRenderer = null;
+        leftWing = default;
+        rightWing = default;
+
         if (skin != null)
         {
             skin.localPosition = restPosition;
