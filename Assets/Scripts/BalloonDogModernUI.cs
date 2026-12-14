@@ -38,11 +38,6 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
     private static readonly Color MenuBlueCard = new Color(0.075f, 0.35f, 0.52f, 0.96f);
     private static readonly Color MenuGreen = new Color(0.35f, 0.84f, 0.23f, 1f);
     private static readonly Color MenuCream = new Color(0.91f, 0.86f, 0.63f, 0.98f);
-    private static readonly Color MarketCommon = new Color(0.36f, 0.45f, 0.54f, 0.98f);
-    private static readonly Color MarketUncommon = new Color(0.18f, 0.58f, 0.38f, 0.98f);
-    private static readonly Color MarketRare = new Color(0.10f, 0.42f, 0.82f, 0.98f);
-    private static readonly Color MarketEpic = new Color(0.48f, 0.18f, 0.78f, 0.98f);
-    private static readonly Color MarketLegendary = new Color(0.93f, 0.55f, 0.08f, 0.98f);
 
     private enum SettingsReturnTarget
     {
@@ -804,43 +799,14 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         parent.gameObject.AddComponent<BalloonDogCaseOpening>().Build();
     }
 
-    private static void GetMarketRarity(
-        int index,
-        out string rarity,
-        out Color fill,
-        out Color outline)
+    private static Color GetRarityLabelColor(BalloonDogSkinRarity rarity) => rarity switch
     {
-        BalloonDogSkinDefinition[] skins = BalloonDogEconomy.Skins;
-        int tier = (int)skins[Mathf.Clamp(index, 0, skins.Length - 1)].Rarity;
-        switch (tier)
-        {
-            case 0:
-                rarity = "COMMON";
-                fill = MarketCommon;
-                outline = new Color(0.73f, 0.81f, 0.88f, 0.78f);
-                break;
-            case 1:
-                rarity = "UNCOMMON";
-                fill = MarketUncommon;
-                outline = new Color(0.44f, 1f, 0.68f, 0.82f);
-                break;
-            case 2:
-                rarity = "RARE";
-                fill = MarketRare;
-                outline = new Color(0.38f, 0.78f, 1f, 0.86f);
-                break;
-            case 3:
-                rarity = "EPIC";
-                fill = MarketEpic;
-                outline = new Color(0.85f, 0.48f, 1f, 0.88f);
-                break;
-            default:
-                rarity = "LEGENDARY";
-                fill = MarketLegendary;
-                outline = new Color(1f, 0.89f, 0.35f, 0.92f);
-                break;
-        }
-    }
+        BalloonDogSkinRarity.Uncommon => new Color32(137, 222, 169, 255),
+        BalloonDogSkinRarity.Rare => new Color32(119, 208, 247, 255),
+        BalloonDogSkinRarity.Epic => new Color32(205, 160, 250, 255),
+        BalloonDogSkinRarity.Legendary => new Color32(255, 202, 109, 255),
+        _ => new Color32(190, 204, 221, 255)
+    };
 
     private static void CreateLockedSkinSlot(
         Transform parent,
@@ -1459,7 +1425,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
     private void SetCollectionPage(int page)
     {
         int pageCount = Mathf.Max(1,
-            Mathf.CeilToInt(BalloonDogEconomy.Skins.Length / (float)CollectionPageSize));
+            Mathf.CeilToInt(BalloonDogEconomy.CollectionSkins.Length / (float)CollectionPageSize));
         collectionPage = Mathf.Clamp(page, 0, pageCount - 1);
         foreach (SkinCardView view in skinCards)
         {
@@ -1477,7 +1443,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
 
     private void BuildSkinGrid(Transform parent, bool marketMode)
     {
-        BalloonDogSkinDefinition[] skins = BalloonDogEconomy.Skins;
+        BalloonDogSkinDefinition[] skins = BalloonDogEconomy.CollectionSkins;
         for (int index = 0; index < skins.Length; index++)
         {
             BalloonDogSkinDefinition skin = skins[index];
@@ -1489,11 +1455,14 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             background.preserveAspect = false;
             RectTransform card = background.rectTransform;
             RectTransform previewRect = CreateRect("SkinPreview", card);
-            SetRect(previewRect, new Vector2(0f, 84f), new Vector2(320f, 190f));
+            SetRect(previewRect, new Vector2(0f, 101f), new Vector2(320f, 190f));
             RawImage preview = previewRect.gameObject.AddComponent<RawImage>();
             preview.raycastTarget = false;
             preview.color = Color.clear;
             collectionStudio.Register(skin.Id, preview);
+            CreatePauseText(card, "SkinRarity", skin.Rarity.ToString().ToUpperInvariant(),
+                new Vector2(0f, -9f), new Vector2(380f, 24f), 20f,
+                GetRarityLabelColor(skin.Rarity), TextAlignmentOptions.Center);
             CreatePauseText(card, "SkinName", skin.DisplayName,
                 new Vector2(0f, -40f), new Vector2(380f, 40f), 31f,
                 Color.white, TextAlignmentOptions.Center);

@@ -66,6 +66,7 @@ public sealed class PlayerFormController : MonoBehaviour
         {
             RefreshRotor();
             UpdateRotorAttachment();
+            UpdateRotorVisibility();
         }
     }
 
@@ -86,7 +87,7 @@ public sealed class PlayerFormController : MonoBehaviour
         }
 
         RefreshRotor();
-        rotorVisual.gameObject.SetActive(IsHelicopterActive);
+        UpdateRotorVisibility();
         if (IsHelicopterActive) UpdateRotorAttachment();
     }
 
@@ -281,9 +282,15 @@ public sealed class PlayerFormController : MonoBehaviour
             playerRigidbody.linearVelocity = velocity;
         }
 
+        UpdateRotorVisibility();
+    }
+
+    private void UpdateRotorVisibility()
+    {
         if (rotorVisual != null)
         {
-            rotorVisual.gameObject.SetActive(active);
+            rotorVisual.gameObject.SetActive(
+                IsHelicopterActive && rotorVariant != BalloonDogCategoryRotor.Variant.Winged);
         }
     }
 
@@ -294,10 +301,9 @@ public sealed class PlayerFormController : MonoBehaviour
             return;
         }
 
-        string activeSkinId = skinSwitcher != null ? skinSwitcher.CurrentSkinId : null;
-        BalloonDogCategoryRotor.Variant variant = BalloonDogCategoryRotor.ResolveVariant(
-            string.IsNullOrEmpty(activeSkinId) ? BalloonDogEconomy.EquippedSkinId : activeSkinId);
-        if (spinningRotor != null && variant == rotorVariant)
+        BalloonDogCategoryRotor.Variant variant = BalloonDogCategoryRotor.ResolveVariant(GetActiveSkinId());
+        if (variant == rotorVariant &&
+            (spinningRotor != null || variant == BalloonDogCategoryRotor.Variant.Winged))
         {
             return;
         }
@@ -311,8 +317,15 @@ public sealed class PlayerFormController : MonoBehaviour
             Destroy(child.gameObject);
         }
 
-        EnsureBalloonMaterials();
+        if (variant == BalloonDogCategoryRotor.Variant.Winged)
+        {
+            rotorVariant = variant;
+            spinningRotor = null;
+            counterRotor = null;
+            return;
+        }
 
+        EnsureBalloonMaterials();
         rotorVisual.localRotation = Quaternion.identity;
         rotorVisual.localScale = Vector3.one;
 
@@ -394,7 +407,7 @@ public sealed class PlayerFormController : MonoBehaviour
 
     public void UpdateRotorAttachment()
     {
-        if (rotorVisual == null) return;
+        if (rotorVisual == null || rotorVariant == BalloonDogCategoryRotor.Variant.Winged) return;
         Transform model = skinSwitcher != null && skinSwitcher.ActiveSkinInstance != null
             ? skinSwitcher.ActiveSkinInstance.transform
             : transform.Find("BalloonDogModel");
@@ -492,6 +505,12 @@ public sealed class PlayerFormController : MonoBehaviour
         return crown;
     }
 
+    private string GetActiveSkinId()
+    {
+        string activeSkinId = skinSwitcher != null ? skinSwitcher.CurrentSkinId : null;
+        return string.IsNullOrEmpty(activeSkinId) ? BalloonDogEconomy.EquippedSkinId : activeSkinId;
+    }
+
     private static void CreateBalloonSphere(
         Transform parent,
         string objectName,
@@ -554,7 +573,7 @@ public sealed class PlayerFormController : MonoBehaviour
         {
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode =
-                UnityEngine.Rendering.ShadowCastingMode.Off;
+                UnityEngine.Rendering.ShadowCastingMode.On;
             renderer.receiveShadows = false;
         }
 
@@ -609,6 +628,7 @@ public sealed class PlayerFormController : MonoBehaviour
                 shader,
                 "BalloonRotor_String",
                 new Color(0.92f, 0.92f, 1f, 1f));
+
     }
 
     private static Material CreateGlossyMaterial(
