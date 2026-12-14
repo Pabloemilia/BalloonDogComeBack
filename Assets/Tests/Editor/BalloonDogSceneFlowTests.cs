@@ -100,6 +100,55 @@ public sealed class BalloonDogSceneFlowTests
     }
 
     [UnityTest]
+    public IEnumerator PlayButtonGroundsClassicBeforeTheWorldCameraIsRevealed()
+    {
+        EditorSceneManager.OpenScene("Assets/Scenes/Boot.unity", OpenSceneMode.Single);
+        yield return new EnterPlayMode();
+        float deadline = Time.realtimeSinceStartup + 65f;
+        while ((Busy || GameObject.Find("ModernMainScreen") == null) && Time.realtimeSinceStartup < deadline)
+            yield return null;
+        GameObject menu = GameObject.Find("ModernMainScreen");
+        Assert.That(Busy, Is.False);
+        Assert.That(menu, Is.Not.Null);
+
+        var skins = (Component)UnityEngine.Object.FindAnyObjectByType(Runtime("BalloonDogSkinSwitcher"));
+        var course = (Component)UnityEngine.Object.FindAnyObjectByType(Runtime("BalloonDogEndlessRunner"));
+        var ui = (Component)UnityEngine.Object.FindAnyObjectByType(Runtime("BalloonDogModernUI"));
+        Call(skins.GetType(), skins, "ApplySkinInternal", 0, false, true);
+        var classic = (GameObject)skins.GetType().GetProperty("ActiveSkinInstance").GetValue(skins);
+        var mesh = classic.GetComponentInChildren<MeshFilter>();
+        float floor = (float)course.GetType().GetField("floorY", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(course);
+        Camera camera = Camera.main;
+        Assert.That(camera.cullingMask, Is.Zero);
+
+        // Equipping a skin in the paused menu can leave it in the authored pose.
+        skins.transform.position += Vector3.up * .25f;
+        Physics.SyncTransforms();
+        Call(ui.GetType(), ui, "StartGame");
+        deadline = Time.realtimeSinceStartup + 4f;
+        while (camera.cullingMask == 0 && Time.realtimeSinceStartup < deadline) yield return null;
+        Assert.That(camera.cullingMask, Is.Not.Zero);
+        Assert.That(menu.activeInHierarchy, Is.True, "Sample the first gameplay frame during the fade.");
+        while (menu.activeInHierarchy && Time.realtimeSinceStartup < deadline)
+        {
+            Assert.That(VisibleFootHeight(mesh), Is.EqualTo(floor + .01f).Within(.006f));
+            yield return null;
+        }
+        Assert.That(menu.activeInHierarchy, Is.False);
+        Assert.That(Time.timeScale, Is.Zero, "The countdown still freezes physics.");
+        Assert.That(VisibleFootHeight(mesh), Is.EqualTo(floor + .01f).Within(.006f));
+        yield return new ExitPlayMode();
+    }
+
+    private static float VisibleFootHeight(MeshFilter mesh)
+    {
+        float bottom = float.PositiveInfinity;
+        foreach (Vector3 vertex in mesh.sharedMesh.vertices)
+            bottom = Mathf.Min(bottom, mesh.transform.TransformPoint(vertex).y);
+        return bottom;
+    }
+
+    [UnityTest]
     public IEnumerator PausedDeathToMenuFadesBeforeReloadAndDoesNotDuplicateTheFlow()
     {
         EditorSceneManager.OpenScene("Assets/Scenes/Game.unity", OpenSceneMode.Single);

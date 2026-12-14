@@ -9,10 +9,32 @@ using UnityEngine.TestTools;
 
 public sealed class BalloonDogCourseTests
 {
+    private sealed class ContinueObservation
+    {
+        public int Ended { get; private set; }
+        public Action<bool> Reward { get; private set; }
+        public void RecordEnd() => Ended++;
+        public void CaptureReward(Action<bool> reward) => Reward = reward;
+    }
+
     private static Type RuntimeType(string name) => Type.GetType(name + ", Assembly-CSharp", true);
     private static object Call(Type type, object instance, string method, params object[] args) =>
         type.GetMethod(method, BindingFlags.Public | BindingFlags.NonPublic |
             BindingFlags.Instance | BindingFlags.Static).Invoke(instance, args);
+
+    private static IEnumerator WaitForPlayableScene()
+    {
+        var busy = RuntimeType("BalloonDogSceneFlow").GetProperty("IsBusy");
+        Type managerType = RuntimeType("GameManager");
+        float deadline = Time.realtimeSinceStartup + 65f;
+        while (Time.realtimeSinceStartup < deadline)
+        {
+            if (UnityEngine.Object.FindAnyObjectByType(managerType) != null && !(bool)busy.GetValue(null))
+                yield break;
+            yield return null;
+        }
+        Assert.Fail("The runtime scene did not finish preparing the game manager.");
+    }
 
     [TestCase(-1f, 1)]
     [TestCase(0f, 1)]
@@ -122,18 +144,20 @@ public sealed class BalloonDogCourseTests
     [UnityTest]
     public IEnumerator DeathShowsContinueBeforeFinalResultAndExpiresOnce()
     {
-        EditorSceneManager.OpenScene("Assets/Scenes/Game.unity", OpenSceneMode.Single);
+        EditorSceneManager.OpenScene("Assets/Scenes/Boot.unity", OpenSceneMode.Single);
         yield return new EnterPlayMode();
-        yield return BalloonDogSceneFlowTestUtility.WaitForReady();
+        yield return WaitForPlayableScene();
         Component manager = UnityEngine.Object.FindAnyObjectByType(RuntimeType("GameManager")) as Component;
         Type type = manager.GetType();
-        int ended = 0;
-        Action onEnded = () => ended++;
+        var observation = new ContinueObservation();
+        Action onEnded = observation.RecordEnd;
         type.GetEvent("GameEnded").AddEventHandler(manager, onEnded);
+        Type promptType = RuntimeType("BalloonDogContinuePrompt");
+        promptType.GetField("ShowRewardedAd").SetValue(null, (Action<Action<bool>>)(callback => callback(false)));
         Call(type, manager, "TriggerGameOver", "TEST DEATH");
         Assert.That((bool)type.GetProperty("IsContinuePending").GetValue(manager), Is.True);
         Assert.That((bool)type.GetProperty("IsResultFinalized").GetValue(manager), Is.False);
-        Assert.That(ended, Is.Zero);
+        Assert.That(observation.Ended, Is.Zero);
         Assert.That(Time.timeScale, Is.Zero);
         Component death = manager.GetComponent(RuntimeType("BalloonDogDeathAnimation"));
         if ((bool)death.GetType().GetProperty("IsPlaying").GetValue(death))
@@ -142,7 +166,6 @@ public sealed class BalloonDogCourseTests
             Call(death.GetType(), death, "Advance", .65f);
         }
         Component prompt = manager.GetComponent(RuntimeType("BalloonDogContinuePrompt"));
-        Type promptType = prompt.GetType();
         Assert.That(GameObject.Find("ContinueOfferCanvas"), Is.Not.Null);
         Assert.That((float)promptType.GetProperty("RemainingSeconds").GetValue(prompt), Is.EqualTo(4f));
         // Duplicate fatal contacts cannot reset the four-second offer.
@@ -154,13 +177,13 @@ public sealed class BalloonDogCourseTests
         Call(promptType, prompt, "WatchAd");
         Assert.That((bool)type.GetProperty("IsContinuePending").GetValue(manager), Is.True);
         Call(promptType, prompt, "Advance", 1.99f);
-        Assert.That(ended, Is.Zero);
+        Assert.That(observation.Ended, Is.Zero);
         Call(promptType, prompt, "Advance", .02f);
         Assert.That((bool)type.GetProperty("IsResultFinalized").GetValue(manager), Is.True);
-        Assert.That(ended, Is.EqualTo(1));
+        Assert.That(observation.Ended, Is.EqualTo(1));
         Call(type, manager, "ExpireContinueOffer");
         Call(type, manager, "CompleteRewardedContinue");
-        Assert.That(ended, Is.EqualTo(1));
+        Assert.That(observation.Ended, Is.EqualTo(1));
         Assert.That((bool)type.GetProperty("IsGameOver").GetValue(manager), Is.True);
         type.GetEvent("GameEnded").RemoveEventHandler(manager, onEnded);
         Time.timeScale = 1f;
@@ -168,30 +191,48 @@ public sealed class BalloonDogCourseTests
     }
 
     [UnityTest]
+    public IEnumerator DeathSkipsContinueWhenNoRewardedProviderIsConfigured()
+    {
+        EditorSceneManager.OpenScene("Assets/Scenes/Boot.unity", OpenSceneMode.Single);
+        yield return new EnterPlayMode();
+        yield return WaitForPlayableScene();
+        Type promptType = RuntimeType("BalloonDogContinuePrompt");
+        promptType.GetField("ShowRewardedAd").SetValue(null, null);
+        Component manager = UnityEngine.Object.FindAnyObjectByType(RuntimeType("GameManager")) as Component;
+        Call(manager.GetType(), manager, "TriggerGameOver", "TEST DEATH");
+        Component death = manager.GetComponent(RuntimeType("BalloonDogDeathAnimation"));
+        Call(death.GetType(), death, "Advance", .65f);
+        Assert.That(GameObject.Find("ContinueOfferCanvas"), Is.Null);
+        Assert.That((bool)manager.GetType().GetProperty("IsResultFinalized").GetValue(manager), Is.True);
+        Time.timeScale = 1f;
+        yield return new ExitPlayMode();
+    }
+
+    [UnityTest]
     public IEnumerator RewardCallbackAloneCanResumeAndFailurePreservesRemainingTime()
     {
-        EditorSceneManager.OpenScene("Assets/Scenes/Game.unity", OpenSceneMode.Single);
+        EditorSceneManager.OpenScene("Assets/Scenes/Boot.unity", OpenSceneMode.Single);
         yield return new EnterPlayMode();
-        yield return BalloonDogSceneFlowTestUtility.WaitForReady();
+        yield return WaitForPlayableScene();
         Component manager = UnityEngine.Object.FindAnyObjectByType(RuntimeType("GameManager")) as Component;
         Type type = manager.GetType();
+        Type pt = RuntimeType("BalloonDogContinuePrompt");
+        var observation = new ContinueObservation();
+        Action<Action<bool>> provider = observation.CaptureReward;
+        pt.GetField("ShowRewardedAd").SetValue(null, provider);
         Call(type, manager, "TriggerGameOver", "TEST DEATH");
         Component death = manager.GetComponent(RuntimeType("BalloonDogDeathAnimation"));
         Call(death.GetType(), death, "Advance", .65f);
         Component prompt = manager.GetComponent(RuntimeType("BalloonDogContinuePrompt"));
-        Type pt = prompt.GetType();
-        Action<bool> reward = null;
-        Action<Action<bool>> provider = callback => reward = callback;
-        pt.GetField("ShowRewardedAd").SetValue(null, provider);
         Call(pt, prompt, "Advance", 1f);
         Call(pt, prompt, "WatchAd");
         Call(pt, prompt, "Advance", 5f);
         Assert.That((float)pt.GetProperty("RemainingSeconds").GetValue(prompt), Is.EqualTo(3f).Within(.001f));
-        reward(false);
+        observation.Reward(false);
         Call(pt, prompt, "Advance", 0f);
         Assert.That((bool)type.GetProperty("IsContinuePending").GetValue(manager), Is.True);
         Call(pt, prompt, "WatchAd");
-        reward(true);
+        observation.Reward(true);
         Call(pt, prompt, "Advance", 0f);
         Assert.That((bool)type.GetProperty("IsGameOver").GetValue(manager), Is.False);
         Assert.That(Time.timeScale, Is.EqualTo(1f));
@@ -202,7 +243,7 @@ public sealed class BalloonDogCourseTests
         // A duplicate callback must not revive a different, subsequent death offer.
         Call(type, manager, "TriggerGameOver", "NEXT DEATH");
         Call(death.GetType(), death, "Advance", .65f);
-        reward(true);
+        observation.Reward(true);
         Call(pt, prompt, "Advance", 0f);
         Assert.That((bool)type.GetProperty("IsContinuePending").GetValue(manager), Is.True);
         pt.GetField("ShowRewardedAd").SetValue(null, null);

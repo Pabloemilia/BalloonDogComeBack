@@ -85,6 +85,8 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
     private GameObject gameplayOverlay;
     private GameObject marketSkinOffersPanel;
     private GameObject marketExtrasPanel;
+    private RectTransform noAdsOffer;
+    private RectTransform watchAdOffer;
     private GameObject coinPacksScreen;
     private GameObject gemPacksScreen;
 
@@ -131,6 +133,8 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
     private string lastKnownSkin = string.Empty;
     private Button resultBonusButton;
     private TMP_Text resultBonusHint;
+    private TMP_Text resultMenuLabel;
+    private RectTransform resultMenuSlot;
     private bool resultBonusPending;
     private bool resultBonusClaimed;
     private int resultAdGeneration;
@@ -467,8 +471,18 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         BuildGameplayOverlay();
         BuildToast();
         BindCurrencyCounters();
+        BindMenuClicks(safeRoot);
 
         HideAllScreens();
+    }
+
+    private static void BindMenuClicks(Transform root)
+    {
+        foreach (Button button in root.GetComponentsInChildren<Button>(true))
+        {
+            button.onClick.RemoveListener(GameAudioController.PlayMenuClick);
+            button.onClick.AddListener(GameAudioController.PlayMenuClick);
+        }
     }
 
     private void BuildMainScreen()
@@ -944,14 +958,14 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             new Vector2(270f, 280f),
             "Card_Gems",
             "Icon_Gems");
-        CreateStoreOfferCard(
+        noAdsOffer = CreateStoreOfferCard(
             parent,
             "NoAdsOffer",
             "NO ADS",
             new Vector2(-270f, -280f),
             "Card_AdsOff",
             "Icon_AdsOff");
-        CreateStoreOfferCard(
+        watchAdOffer = CreateStoreOfferCard(
             parent,
             "WatchAdOffer",
             "WATCH AD",
@@ -960,7 +974,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             "Icon_WatchAdGems");
     }
 
-    private void CreateStoreOfferCard(
+    private RectTransform CreateStoreOfferCard(
         Transform parent,
         string objectName,
         string title,
@@ -1061,6 +1075,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
                 new Vector2(0f, -3f));
         }
         ((BalloonDogStoreCardButton)cardButton).Configure(pressContent);
+        return card;
     }
 
     private GameObject BuildCurrencyPacksScreen(bool gems)
@@ -1310,6 +1325,12 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
 
         marketSkinOffersPanel.SetActive(showSkins);
         marketExtrasPanel.SetActive(!showSkins);
+        if (!showSkins)
+        {
+            bool hasRewardedAds = BalloonDogContinuePrompt.HasRewardedAdProvider;
+            watchAdOffer.gameObject.SetActive(hasRewardedAds);
+            noAdsOffer.anchoredPosition = new Vector2(hasRewardedAds ? -270f : 0f, -280f);
+        }
 
         // Keep the dark shelf behind the skins grid, but let Extras cards
         // float directly over the market background.
@@ -1503,6 +1524,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             });
             string capturedSkinId = skin.Id;
             action.onClick.AddListener(() => HandleSkinAction(capturedSkinId, marketMode));
+            action.onClick.AddListener(GameAudioController.PlayMenuClick);
         }
     }
 
@@ -1686,8 +1708,8 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         AddTextShadow(heading, new Color(0.02f, 0.24f, 0.55f, 0.45f), new Vector2(0f, -4f));
 
         CreatePrivacyParagraph(card, "PrivacyLocalData",
-            "Balloon Dog stores campaign progress, high score, tokens, owned skins, " +
-            "the selected skin and settings only on this device.",
+            "Balloon Dog stores mission progress, high scores, coins, gems, owned skins, " +
+            "the selected skin and settings on this device.",
             new Vector2(0f, 225f), new Vector2(800f, 200f));
         CreatePrivacyDivider(card, 105f);
         CreatePrivacyParagraph(card, "PrivacyServices",
@@ -1697,12 +1719,10 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             new Vector2(0f, -40f), new Vector2(800f, 250f));
         CreatePrivacyDivider(card, -185f);
         CreatePrivacyParagraph(card, "PrivacyDeletion",
-            "Deleting the app or clearing its local data may remove progress. " +
-            "If online services are added later, this notice and the public " +
-            "privacy policy must be updated before release.",
+            "Deleting the app or clearing its local data may remove your saved progress.",
             new Vector2(0f, -340f), new Vector2(800f, 270f));
         CreatePauseText(card, "PrivacyNoticeDate",
-            "Privacy notice • Updated August 7, 2026", new Vector2(0f, -515f),
+            "Privacy notice • Updated December 12, 2026", new Vector2(0f, -515f),
             new Vector2(820f, 55f), 25f, Color.white, TextAlignmentOptions.Center);
         // Keep this name for the Android back-button handler.
         CreatePauseActionButton(card, "PrivacyBackButton", "GOT IT", null, "SettingsUI/Mint",
@@ -1804,20 +1824,22 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             content,
             new Vector2(0f, -805f));
 
+        resultMenuSlot = CreateRect("ResultMenuSlot", content);
+        SetRect(resultMenuSlot, new Vector2(0f, -1110f), new Vector2(580f, 76f));
         Button noThanks = CreateButton(
-            content,
+            resultMenuSlot,
             "ModernResultMenuButton",
             "NO THANKS",
-            new Vector2(0f, -1110f),
+            Vector2.zero,
             new Vector2(580f, 76f),
             new Color(1f, 1f, 1f, 0.001f),
             new Color(0.81f, 1f, 0.96f, 1f),
             ReturnFromResult,
             42f);
         RemoveButtonShadow(noThanks);
-        TMP_Text noThanksLabel = noThanks.GetComponentInChildren<TMP_Text>(true);
-        BalloonDogTitanFont.Apply(noThanksLabel);
-        AddTextShadow(noThanksLabel,
+        resultMenuLabel = noThanks.GetComponentInChildren<TMP_Text>(true);
+        BalloonDogTitanFont.Apply(resultMenuLabel);
+        AddTextShadow(resultMenuLabel,
             new Color(0.02f, 0.30f, 0.37f, 0.78f), new Vector2(0f, -3f));
         AttachResultPressFeedback(noThanks);
     }
@@ -2290,8 +2312,8 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             TextAlignmentOptions.Center);
         pauseScoreText = CreatePauseText(
             stats, "ScoreValue", "0",
-            new Vector2(-170f, -43f),
-            new Vector2(280f, 88f),
+            new Vector2(-154f, -43f),
+            new Vector2(224f, 88f),
             62f, Color.white,
             TextAlignmentOptions.Center);
         pauseScoreText.enableAutoSizing = true;
@@ -2309,15 +2331,15 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             TextAlignmentOptions.Center);
         pauseTokenText = CreatePauseText(
             stats, "TokenValue", "0",
-            new Vector2(235f, -43f),
-            new Vector2(255f, 88f),
+            new Vector2(244f, -43f),
+            new Vector2(224f, 88f),
             62f, Color.white,
             TextAlignmentOptions.Center);
         pauseTokenText.enableAutoSizing = true;
         pauseTokenText.fontSizeMin = 36f;
         pauseTokenText.fontSizeMax = 62f;
         CreatePauseTokenIcon(
-            stats, new Vector2(90f, -38f));
+            stats, new Vector2(74f, -38f));
 
         Button resume = CreatePauseActionButton(
             content,
@@ -3105,7 +3127,12 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
     {
         menuLaunchInProgress = true;
         GameObject leavingScreen = mainScreen;
-        try { yield return showcase.LeaveMenu(); }
+        try
+        {
+            // LeaveMenu reveals the world camera while the menu is still fading.
+            FindAnyObjectByType<BalloonDogEndlessRunner>()?.PlacePlayerOnStartFloor();
+            yield return showcase.LeaveMenu();
+        }
         finally { menuLaunchInProgress = false; }
         if (leavingScreen != null && leavingScreen == mainScreen && leavingScreen.activeInHierarchy)
             StartRunImmediately();
@@ -3336,6 +3363,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         soundToggle = null;
         vibrationToggle = null;
         BuildSettingsScreen();
+        BindMenuClicks(settingsScreen.transform);
     }
 
     private void CloseSettings()
@@ -3442,6 +3470,11 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         resultScoreText.text = gameManager.LastScore.ToString("N0");
         resultBestText.text = GameManager.BestScore.ToString("N0");
         RefreshResultRewardValues();
+        bool showBonus = BalloonDogContinuePrompt.HasRewardedAdProvider && lastRunReward > 0;
+        resultBonusButton.gameObject.SetActive(showBonus);
+        resultBonusHint.gameObject.SetActive(showBonus);
+        resultMenuLabel.text = showBonus ? "NO THANKS" : "MAIN MENU";
+        resultMenuSlot.anchoredPosition = new Vector2(0f, showBonus ? -1110f : -865f);
 
         HideAllScreens();
         gameplayOverlay.SetActive(false);
@@ -3791,13 +3824,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             buttonImage.color = MenuBlueDark;
             view.ActionButton.interactable = true;
         }
-        if (!view.MarketMode)
-        {
-            // Do not replace the card artwork with the old blue/mint action pill.
-            buttonImage.color = Color.white;
-            if (view.Card != null)
-                view.Card.localScale = Vector3.one * (equipped ? 0.96f : 1f);
-        }
+        if (!view.MarketMode) buttonImage.color = Color.white;
     }
 
     private void RefreshSettingsViews()
@@ -3975,6 +4002,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         {
             button.onClick.AddListener(action);
         }
+        button.onClick.AddListener(GameAudioController.PlayMenuClick);
 
         rect.gameObject.AddComponent<MenuPressScale>();
         AddGraphicShadow(image, new Color(0f, 0f, 0f, 0.45f), new Vector2(0f, -8f));

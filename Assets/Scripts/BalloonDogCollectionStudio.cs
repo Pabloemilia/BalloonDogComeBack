@@ -128,14 +128,7 @@ public sealed class BalloonDogCollectionStudio : MonoBehaviour
         bool owned = BalloonDogEconomy.IsOwned(skinId);
         Transform visual = CopyVisual(source.transform, frame, owned, skinId);
         if (skinId == "classic")
-        {
-            // The starter's parent carries part of its pose in the gameplay rig.
-            visual.localRotation = Quaternion.Inverse(switcher.transform.rotation) * source.transform.rotation;
-            Vector3 basis = switcher.transform.lossyScale;
-            Vector3 scale = source.transform.lossyScale;
-            visual.localScale = new Vector3(scale.x / NonZero(basis.x),
-                scale.y / NonZero(basis.y), scale.z / NonZero(basis.z));
-        }
+            switcher.ApplyStarterPreviewPose(visual);
         visual.localPosition = Vector3.zero;
         Renderer[] renderers = frame.GetComponentsInChildren<Renderer>();
         if (renderers.Length == 0) return false;
@@ -173,7 +166,7 @@ public sealed class BalloonDogCollectionStudio : MonoBehaviour
                 skinned.BakeMesh(mesh);
                 bakedMeshes.Add(mesh);
             }
-            else if (source.TryGetComponent(out MeshFilter filter)) mesh = filter.sharedMesh;
+            else if (source.TryGetComponent(out MeshFilter filter)) mesh = switcher.GetPreviewMesh(filter);
             if (mesh != null)
             {
                 copy.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -238,7 +231,6 @@ public sealed class BalloonDogCollectionStudio : MonoBehaviour
         return result;
     }
 
-    private static float NonZero(float value) => Mathf.Abs(value) < .0001f ? 1f : value;
 
     // These are static thumbnails: render once after a page/ownership change,
     // then let the UI reuse the atlas without six live preview cameras.

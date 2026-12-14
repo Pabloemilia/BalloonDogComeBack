@@ -49,7 +49,9 @@ public sealed class PlayerJuiceController : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (visual == null || body == null)
+        // The start sequence places the feet before showing the course.
+        // Keep that pose while the menu fade and countdown freeze gameplay.
+        if (visual == null || body == null || Time.deltaTime <= 0f)
         {
             return;
         }

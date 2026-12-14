@@ -60,6 +60,17 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
 
     private void OnSkinChanged(int index, GameObject visual) => BindSkin(visual);
 
+    public Mesh GetRestMesh(MeshFilter filter) => filter == feetFilter ? originalMesh : filter.sharedMesh;
+
+    public void AlignStartingPose()
+    {
+        if (skin == null) return;
+        skin.SetLocalPositionAndRotation(restPosition, restRotation);
+        glide = 0f;
+        float bottom = movingMesh != null ? AnimateClassicPaws(0f) : float.PositiveInfinity;
+        skins.AlignVisibleFeet(bottom, 0f);
+    }
+
     private void BindSkin(GameObject visual)
     {
         RestoreSkin();
@@ -143,17 +154,14 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
         }
     }
 
-    private void AnimateSeparatePaws(float ground, float flying)
+    private void AnimateSeparatePaws(float ground, float flying, Quaternion bodyPose)
     {
+        Vector3 right = bodyPose * Vector3.right;
         for (int paw = 0; paw < PawNames.Length; paw++)
         {
-            float side = paw % 2 == 0 ? -1f : 1f;
-            float tuck = paw < 2 ? 7f : -6f;
             float swing = pawMotion[paw].x * Mathf.Lerp(11f,24f,runBlend)*ground;
-            float reach = Mathf.Lerp(18f,22f,Mathf.Abs(pawMotion[paw].y));
-            Quaternion spread = Quaternion.AngleAxis(side*reach*flying,transform.forward);
-            Quaternion step = Quaternion.AngleAxis(swing + tuck*flying,transform.right);
-            pawRotations[paw] = spread * step;
+            float drift = Mathf.Sin(floatPhase + WalkPhase[paw] * Mathf.PI * 2f) * 3.5f * flying;
+            pawRotations[paw] = Quaternion.AngleAxis(swing + drift, right);
         }
         foreach (PawPart part in pawParts)
         {
@@ -183,7 +191,7 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
         runBlend = Mathf.Lerp(runBlend,targetGait,blend);
         float cyclesPerSecond = Mathf.Lerp(1.75f,3.35f,runBlend);
         stride = Mathf.Repeat(stride + cyclesPerSecond*pace*(1f-glide)*Time.deltaTime,1f);
-        floatPhase = Mathf.Repeat(floatPhase + Time.deltaTime*5f,Mathf.PI*2f);
+        floatPhase = Mathf.Repeat(floatPhase + Time.deltaTime * 3.2f, Mathf.PI * 2f);
         for (int paw = 0; paw < pawMotion.Length; paw++)
         {
             float pawPhase = (stride+Mathf.Lerp(WalkPhase[paw],RunPhase[paw],runBlend))*Mathf.PI*2f;
@@ -195,25 +203,28 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
         float cycle = stride*Mathf.PI*2f;
         float trot = Mathf.Sin(cycle);
         float ground = pace*(1f-glide);
-        float walkLift = (1f-Mathf.Cos(2f*cycle))*.017f;
-        float runLift = Mathf.Pow(Mathf.Max(0f,Mathf.Sin(cycle-.35f)),2f)*.082f;
-        float lift = Mathf.Lerp(walkLift,runLift,runBlend)*ground;
-        float floatMotion = (.07f + Mathf.Sin(floatPhase)*.035f)*glide;
-        Vector3 up = skin.parent.InverseTransformVector(transform.up);
-        skin.localPosition = restPosition + up*(lift+floatMotion);
-        Vector3 pose = new Vector3(Mathf.Lerp(2.7f,8f,runBlend)*trot*ground - 8f*glide + Mathf.Cos(floatPhase)*2f*glide,
-            0f,bank + 2.2f*trot*ground);
+        float hover = (.025f + Mathf.Sin(floatPhase) * .025f) * glide;
+        skin.localPosition = restPosition;
+        Vector3 pose = new Vector3(Mathf.Lerp(2.7f, 8f, runBlend) * trot * ground + (-4f + Mathf.Cos(floatPhase) * 2.2f) * glide,
+            0f, bank + 2.2f * trot * ground + Mathf.Sin(floatPhase) * 2.6f * glide);
         if (skins.CurrentSkinIndex == 0) pose.z -= bank; // The classic dog's parent already banks.
         Quaternion rotation = Quaternion.Euler(pose);
         skin.localRotation = Quaternion.Inverse(skin.parent.rotation)*transform.rotation*rotation*
             Quaternion.Inverse(transform.rotation)*skin.parent.rotation*restRotation;
-        if (pawParts.Count > 0) AnimateSeparatePaws(ground,glide);
-        if (movingMesh == null) return;
+        if (pawParts.Count > 0) AnimateSeparatePaws(ground, glide, transform.rotation * rotation);
+        float bottom = movingMesh != null ? AnimateClassicPaws(ground) : float.PositiveInfinity;
+        skins.AlignVisibleFeet(bottom, hover);
+        if (form != null && form.IsHelicopterActive) form.UpdateRotorAttachment();
+    }
 
+    private float AnimateClassicPaws(float ground)
+    {
         Vector3 step = feetFilter.transform.InverseTransformVector(transform.forward)*
             (Mathf.Lerp(.12f,.26f,runBlend)*ground);
+        Vector3 drift = feetFilter.transform.InverseTransformVector(transform.forward) * (.025f * glide);
         Vector3 upLocal = feetFilter.transform.InverseTransformVector(transform.up);
-        Vector3 splay = feetFilter.transform.InverseTransformVector(transform.right)*(.22f*glide);
+        Vector4 worldHeight = feetFilter.transform.localToWorldMatrix.GetRow(1);
+        float bottom = float.PositiveInfinity;
         float footLift = Mathf.Lerp(.065f,.13f,runBlend)*ground;
         for (int i = 0; i < posedVertices.Length; i++)
         {
@@ -223,10 +234,15 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
             Vector2 frontMotion = Vector2.LerpUnclamped(pawMotion[0],pawMotion[1],right);
             Vector2 rearMotion = Vector2.LerpUnclamped(pawMotion[2],pawMotion[3],right);
             Vector2 motion = Vector2.LerpUnclamped(rearMotion,frontMotion,front);
-            posedVertices[i] = restVertices[i] + paw.z*(step*motion.x +
-                upLocal*(footLift*motion.y+.060f*glide) + splay*paw.x);
+            float driftPhase = floatPhase + paw.x * 1.5f + paw.y * .9f;
+            Vector3 vertex = restVertices[i] + paw.z * (step * motion.x +
+                upLocal * footLift * motion.y + drift * Mathf.Sin(driftPhase));
+            posedVertices[i] = vertex;
+            float height = worldHeight.x * vertex.x + worldHeight.y * vertex.y + worldHeight.z * vertex.z + worldHeight.w;
+            bottom = Mathf.Min(bottom, height);
         }
         movingMesh.SetVertices(posedVertices,0,posedVertices.Length,UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds);
+        return bottom;
     }
 
     private void RestoreSkin()

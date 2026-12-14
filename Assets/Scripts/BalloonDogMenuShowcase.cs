@@ -11,9 +11,11 @@ public sealed class BalloonDogMenuShowcase : MonoBehaviour
     // Reuse the equipped model renderer inside the capsule reward panel.
     public bool CompactPreview { get; set; }
     private const int PreviewLayer = 30;
+    private const float PlatformContactY = .60f;
     private readonly List<Material> skinMaterials = new List<Material>();
     private readonly List<Mesh> bakedMeshes = new List<Mesh>();
     private readonly List<Material> stageMaterials = new List<Material>();
+    private readonly List<Vector3> footContacts = new List<Vector3>();
     private RawImage picture;
     private GameObject stage;
     private Transform dogPivot;
@@ -110,7 +112,10 @@ public sealed class BalloonDogMenuShowcase : MonoBehaviour
         ResizeTarget();
         float time = Application.isPlaying ? Time.unscaledTime : 0f;
         if (dogPivot != null)
+        {
             dogPivot.localRotation = Quaternion.Euler(0f, 145f + Mathf.Sin(time * .65f) * 8f, 0f);
+            AlignDogWithPlatform();
+        }
     }
 
     private void BuildStudio()
@@ -191,7 +196,7 @@ public sealed class BalloonDogMenuShowcase : MonoBehaviour
         // The centre of the turquoise standing surface lies at UV (.5, .60).
         // Put the plate behind all dog geometry, with that point aligned to its feet.
         platform.position = feet + studioCamera.transform.forward * 6f
-            - studioCamera.transform.up * (height * .10f);
+            - studioCamera.transform.up * (height * (PlatformContactY - .5f));
         platformMesh = new Mesh { name = "ApprovedPlatformQuad", hideFlags = HideFlags.HideAndDontSave };
         platformMesh.vertices = new[] {
             new Vector3(-width * .5f, -height * .5f, 0f),
@@ -207,7 +212,7 @@ public sealed class BalloonDogMenuShowcase : MonoBehaviour
         material.SetTexture("_MainTex", artwork);
         // The reward plate is smaller beneath the same dog, so its contact
         // shadow covers a larger share of the turquoise surface.
-        material.SetVector("_ContactShadow", new Vector4(.5f, .60f,
+        material.SetVector("_ContactShadow", new Vector4(.5f, PlatformContactY,
             CompactPreview ? .28f : .16f, CompactPreview ? .12f : .095f));
         stageMaterials.Add(material);
         MeshRenderer renderer = go.GetComponent<MeshRenderer>();
@@ -230,6 +235,7 @@ public sealed class BalloonDogMenuShowcase : MonoBehaviour
         ClearDog();
         dog = new GameObject("EquippedSkinVisual").transform;
         dog.SetParent(dogPivot, false);
+        dogPivot.localPosition = Vector3.zero;
         dogPivot.localRotation = Quaternion.identity;
         int count = 0;
         foreach (Renderer source in visual.GetComponentsInChildren<Renderer>(true))
@@ -243,7 +249,8 @@ public sealed class BalloonDogMenuShowcase : MonoBehaviour
                 skinned.BakeMesh(mesh);
                 bakedMeshes.Add(mesh);
             }
-            else if (source.TryGetComponent(out MeshFilter filter)) mesh = filter.sharedMesh;
+            else if (source.TryGetComponent(out MeshFilter filter))
+                mesh = switcher != null ? switcher.GetPreviewMesh(filter) : filter.sharedMesh;
             if (mesh == null) continue;
             // Copy only mesh renderers. Player scripts, animators, physics,
             // audio, prefabs' Awake callbacks and shared materials stay untouched.
@@ -289,9 +296,52 @@ public sealed class BalloonDogMenuShowcase : MonoBehaviour
             new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
         dog.localPosition -= localFeet;
         dog.localPosition += Vector3.up * .075f;
+        CacheFootContacts();
         dogPivot.localRotation = Quaternion.Euler(0f, 145f, 0f);
+        AlignDogWithPlatform();
         FitCamera();
         return true;
+    }
+
+    private void CacheFootContacts()
+    {
+        const float soleDepth = .05f;
+        footContacts.Clear();
+        float bottom = float.PositiveInfinity;
+        foreach (MeshFilter filter in dog.GetComponentsInChildren<MeshFilter>())
+        {
+            Bounds bounds = filter.GetComponent<Renderer>().bounds;
+            if (bounds.min.y > bottom + soleDepth) continue;
+            if (!filter.sharedMesh.isReadable)
+            {
+                bottom = Mathf.Min(bottom, bounds.min.y);
+                footContacts.Add(new Vector3(bounds.center.x, bounds.min.y, bounds.center.z));
+                continue;
+            }
+            foreach (Vector3 vertex in filter.sharedMesh.vertices)
+            {
+                Vector3 world = filter.transform.TransformPoint(vertex);
+                bottom = Mathf.Min(bottom, world.y);
+                if (world.y <= bottom + soleDepth) footContacts.Add(world);
+            }
+        }
+        footContacts.RemoveAll(point => point.y > bottom + soleDepth);
+        for (int i = 0; i < footContacts.Count; i++)
+            footContacts[i] = dogPivot.InverseTransformPoint(footContacts[i]);
+    }
+
+    private void AlignDogWithPlatform()
+    {
+        if (dog == null || platform == null || footContacts.Count == 0) return;
+        Vector3 cameraUp = studioCamera.transform.up;
+        Vector3 contact = platform.TransformPoint(Vector3.up * (platformMesh.bounds.size.y * (PlatformContactY - .5f)));
+        dogPivot.localPosition = Vector3.zero;
+        float closestFoot = float.PositiveInfinity;
+        foreach (Vector3 foot in footContacts)
+            closestFoot = Mathf.Min(closestFoot, Vector3.Dot(dogPivot.TransformPoint(foot) - contact, cameraUp));
+        // The plate is camera-facing artwork. Match the projected contact
+        // shadow so the rotating model visibly rests on the drawing.
+        dogPivot.localPosition = Vector3.up * (-closestFoot / cameraUp.y);
     }
 
     private Material MakeMaterial(Material original, Color color)

@@ -95,19 +95,14 @@ public sealed class GameManager : MonoBehaviour
         IsContinuePending = true;
         Time.timeScale = 0f;
         CameraShakeController.ShakeGlobal(0.32f, 0.18f);
-        continuePrompt = GetComponent<BalloonDogContinuePrompt>();
-        if (continuePrompt == null) continuePrompt = gameObject.AddComponent<BalloonDogContinuePrompt>();
+        MainMenuController.VibrateIfEnabled();
         deathAnimation = GetComponent<BalloonDogDeathAnimation>();
         if (deathAnimation == null) deathAnimation = gameObject.AddComponent<BalloonDogDeathAnimation>();
         PlayerRunner player = FindAnyObjectByType<PlayerRunner>();
         bool animated = false;
         try
         {
-            animated = player != null && deathAnimation.Play(player.transform, () =>
-            {
-                // A restart, early result or revive must never open a stale offer.
-                if (IsContinuePending) continuePrompt.Show(this);
-            });
+            animated = player != null && deathAnimation.Play(player.transform, FinishDeath);
         }
         catch (Exception error)
         {
@@ -115,7 +110,22 @@ public sealed class GameManager : MonoBehaviour
             deathAnimation.Restore();
             Debug.LogWarning("Death animation skipped: " + error.Message, this);
         }
-        if (!animated) continuePrompt.Show(this);
+        if (!animated) FinishDeath();
+    }
+
+    private void FinishDeath()
+    {
+        // A restart, early result or revive must never open a stale offer.
+        if (!IsContinuePending) return;
+        if (!BalloonDogContinuePrompt.HasRewardedAdProvider)
+        {
+            ExpireContinueOffer();
+            return;
+        }
+
+        continuePrompt ??= GetComponent<BalloonDogContinuePrompt>();
+        if (continuePrompt == null) continuePrompt = gameObject.AddComponent<BalloonDogContinuePrompt>();
+        continuePrompt.Show(this);
     }
 
     public void ExpireContinueOffer()

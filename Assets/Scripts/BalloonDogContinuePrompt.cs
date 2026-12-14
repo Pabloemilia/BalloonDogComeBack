@@ -11,6 +11,7 @@ public sealed class BalloonDogContinuePrompt : MonoBehaviour
     // Assign from the ad integration. Report true only after the SDK earns the reward.
     // Report false on cancellation, no fill or error. Never grant on ad close alone.
     public static Action<Action<bool>> ShowRewardedAd;
+    public static bool HasRewardedAdProvider => ShowRewardedAd != null;
 
     private readonly ConcurrentQueue<Action> callbacks = new ConcurrentQueue<Action>();
     private GameManager manager;

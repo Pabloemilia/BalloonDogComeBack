@@ -159,6 +159,7 @@ public sealed class BalloonDogCaseOpening : MonoBehaviour
         button.targetGraphic = faceArt;
         button.navigation = new Navigation { mode = Navigation.Mode.None };
         button.onClick.AddListener(DismissReward);
+        button.onClick.AddListener(GameAudioController.PlayMenuClick);
         buttonRoot.gameObject.AddComponent<BalloonDogDirectPressButton>()
             .Configure(button, face, new Vector2(.1f, .49f), true);
     }
@@ -227,7 +228,8 @@ public sealed class BalloonDogCaseOpening : MonoBehaviour
         machineVisual.localScale = Vector3.one;
         crank.localRotation = Quaternion.identity;
         droppedCapsule.gameObject.SetActive(false);
-        rewardPanel.gameObject.SetActive(false);
+        // The separate reward canvas can be destroyed before this market panel on scene exit.
+        if (rewardPanel != null) rewardPanel.gameObject.SetActive(false);
         SetMarketInputLocked(false);
         for (int i = 0; i < capsules.Count; i++)
         {

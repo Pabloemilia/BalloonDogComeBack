@@ -150,9 +150,10 @@ public sealed class BalloonDogSceneFlow : MonoBehaviour
     private IEnumerator WaitForPreparedScene(bool reportProgress)
     {
         float startedAt = Time.realtimeSinceStartup;
+        BalloonDogEndlessRunner course;
         while (true)
         {
-            var course = FindAnyObjectByType<BalloonDogEndlessRunner>();
+            course = FindAnyObjectByType<BalloonDogEndlessRunner>();
             var ui = FindAnyObjectByType<BalloonDogModernUI>();
             bool uiReady = ui != null && ui.IsReady &&
                            ui.PreparedScene == SceneManager.GetActiveScene();
@@ -173,6 +174,8 @@ public sealed class BalloonDogSceneFlow : MonoBehaviour
         Canvas.ForceUpdateCanvases();
         yield return null;
         yield return null;
+        // The loading cover also reveals the world before a replay countdown starts.
+        if (course != null) course.PlacePlayerOnStartFloor();
     }
 
     private static float SceneLoadProgress(float progress) => .1f + .6f * Mathf.Clamp01(progress / .9f);

@@ -76,6 +76,7 @@ public sealed class MainMenuController : MonoBehaviour
 
         SetGameplayUiVisible(true);
         SetPlayerControlsEnabled(false);
+        FindAnyObjectByType<BalloonDogEndlessRunner>()?.PlacePlayerOnStartFloor();
 
         countdownController ??= FindAnyObjectByType<StartCountdownController>();
 
@@ -221,6 +222,14 @@ public sealed class MainMenuController : MonoBehaviour
 
         PlayerPrefs.Save();
         RefreshPreferenceLabels();
+        VibrateIfEnabled();
+    }
+
+    public static void VibrateIfEnabled()
+    {
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_EDITOR
+        if (VibrationEnabled) Handheld.Vibrate();
+#endif
     }
 
     public void ExitGame()

@@ -15,6 +15,7 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
     public const int RowsPerChunk = 5;
     public const float RowSpacing = ChunkLength / RowsPerChunk;
     public const float FirstObstacleDistance = 14f;
+    private const float OpeningSafeDistance = 22f;
     private const float LateRunSpeedThreshold = 300f;
     private const float LateRunSpeed = 17f;
 
@@ -165,6 +166,21 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
         IsInitialized = true;
     }
 
+    public void PlacePlayerOnStartFloor()
+    {
+        if (!IsInitialized || runner == null || !runner.TryGetComponent(out Rigidbody body) ||
+            !runner.TryGetComponent(out CapsuleCollider capsule)) return;
+
+        Vector3 position = body.position;
+        position.y += floorY - capsule.bounds.min.y;
+        body.position = position;
+        body.transform.position = position;
+        Physics.SyncTransforms();
+        if (runner.TryGetComponent(out BalloonDogLocomotionVisual visual)) visual.AlignStartingPose();
+        Camera camera = Camera.main;
+        if (camera != null && camera.TryGetComponent(out RunnerCameraFollow follow)) follow.SnapToTarget();
+    }
+
     private void Place(Chunk c)
     {
         c.start = nextStart; nextStart += ChunkLength;
@@ -213,7 +229,7 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
                     companion.ResetContact(true);
                 }
             }
-            trap.ResetContact(!tutorial && distance>=endlessStartDistance+FirstObstacleDistance);
+            trap.ResetContact(!tutorial && distance >= endlessStartDistance + OpeningSafeDistance);
             // Place the following pickup toward the other side of the road.
             routeLane=c.companions[row]!=null ? clearLane : trap.transform.localPosition.x>=roadCenter ? 0 : 2;
             var pickup=c.air[row];
@@ -410,7 +426,7 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
         // No danger or air penalty while learning. Each instruction waits for
         // the actual action; elapsed time alone never completes a step.
         if(air!=null && air.NormalizedAir<.95f) air.ResetToFull();
-        string[] prompts={"DRAG LEFT to move", "DRAG RIGHT to move", "TAP SHRINK to get smaller", "DOUBLE TAP to fly", "DOUBLE TAP again to land"};
+        string[] prompts={"DRAG LEFT to move", "DRAG RIGHT to move", "TAP THE BLUE BUTTON to shrink", "DOUBLE TAP to fly", "DOUBLE TAP again to land"};
         instruction.text=prompts[tutorialStep];
         if(Time.time<nextTutorialStepAt) return;
         bool done=tutorialStep==0 ? runner.transform.position.x < -width*.22f :
@@ -519,7 +535,16 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
     private BalloonDogEndlessContact CreateAir(Transform parent)
     {
         var go=GameObject.CreatePrimitive(PrimitiveType.Sphere);go.name="PooledAir";go.transform.SetParent(parent,false);go.transform.localScale=Vector3.one*.45f;
-        go.GetComponent<Collider>().isTrigger=true;
+        Collider sphere = go.GetComponent<SphereCollider>();
+        sphere.enabled = false;
+        Destroy(sphere);
+        // Preserve the visible bubble and its lane width. Extend only the
+        // trigger down to the road so a fully shrunk player can touch it.
+        CapsuleCollider pickupRange = go.AddComponent<CapsuleCollider>();
+        pickupRange.isTrigger = true;
+        pickupRange.radius = .5f;
+        pickupRange.height = 2.8f;
+        pickupRange.center = Vector3.down * .9f;
         var mat=new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));mat.color=new Color(.2f,1f,.8f);ownedMaterials.Add(mat);go.GetComponent<Renderer>().sharedMaterial=mat;
         var contact=go.AddComponent<BalloonDogEndlessContact>();contact.IsPickup=true;return contact;
     }

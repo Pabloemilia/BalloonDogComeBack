@@ -135,9 +135,10 @@ internal static class BalloonDogCategoryRotor
         };
     }
 
-    public static Transform Create(Transform parent, Variant variant, out Transform counterRotor)
+    public static Transform Create(Transform parent, Variant variant, out Transform counterRotor, out Transform mount)
     {
         counterRotor = null;
+        mount = null;
         Model model = variant switch
         {
             Variant.Common => common ??= LoadParts("BalloonDogCommonRotor", "Common", CommonColors),
@@ -161,7 +162,7 @@ internal static class BalloonDogCategoryRotor
             return null;
         }
 
-        CreatePart(variant + " Rotor Mount", model.Mount, parent);
+        mount = CreatePart(variant + " Rotor Mount", model.Mount, parent);
         if (model.CounterRotor != null)
         {
             counterRotor = CreatePart(variant + " Counter Rotor", model.CounterRotor, parent);

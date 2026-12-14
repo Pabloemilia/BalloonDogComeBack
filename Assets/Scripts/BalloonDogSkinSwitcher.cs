@@ -33,6 +33,9 @@ public sealed class BalloonDogSkinSwitcher : MonoBehaviour
     private bool starterBoundsReady;
     private BalloonSizeController sizeController;
     private CapsuleCollider playerCollider;
+    private BalloonDogLocomotionVisual locomotion;
+    private Quaternion starterPreviewRotation;
+    private Vector3 starterPreviewScale;
     private Renderer[] activeSkinRenderers = Array.Empty<Renderer>();
 
     private bool HasStarterVisual => starterVisual != null;
@@ -56,11 +59,28 @@ public sealed class BalloonDogSkinSwitcher : MonoBehaviour
 
     public event Action<int, GameObject> SkinChanged;
 
+    public Mesh GetPreviewMesh(MeshFilter filter) =>
+        locomotion != null ? locomotion.GetRestMesh(filter) : filter.sharedMesh;
+
+    public void ApplyStarterPreviewPose(Transform preview)
+    {
+        preview.localRotation = starterPreviewRotation;
+        preview.localScale = starterPreviewScale;
+    }
+
     private void Awake()
     {
         sizeController = GetComponent<BalloonSizeController>();
         playerCollider = GetComponent<CapsuleCollider>();
         LockSkinRootToPlayer();
+        if (starterVisual != null)
+        {
+            Transform starter = starterVisual.transform;
+            starterPreviewRotation = Quaternion.Inverse(transform.rotation) * starter.rotation;
+            Vector3 scale = starter.lossyScale;
+            Vector3 playerScale = transform.lossyScale;
+            starterPreviewScale = new Vector3(scale.x / playerScale.x, scale.y / playerScale.y, scale.z / playerScale.z);
+        }
         starterBoundsReady = TryGetBoundsRelativeToPlayer(
             starterVisual,
             out starterLocalBounds) && starterLocalBounds.size.y > 0.0001f;
@@ -80,7 +100,7 @@ public sealed class BalloonDogSkinSwitcher : MonoBehaviour
         }
 
         ApplyEquippedSkin();
-        if (Application.isPlaying) gameObject.AddComponent<BalloonDogLocomotionVisual>();
+        if (Application.isPlaying) locomotion = gameObject.AddComponent<BalloonDogLocomotionVisual>();
     }
 
     // The saved economy selection is authoritative, even when the legacy
@@ -108,10 +128,10 @@ public sealed class BalloonDogSkinSwitcher : MonoBehaviour
         // Kosu/juice kodlari ne yaparsa yapsin prefab pozunun referansi degismez.
         // Skin player ile hareket eder; BalloonDogModel'in bob/lean transformunu almaz.
         LockSkinRootToPlayer();
-        ApplySkinSizeAndGrounding();
+        ApplySkinSize();
     }
 
-    private void ApplySkinSizeAndGrounding()
+    private void ApplySkinSize()
     {
         if (activeSkinInstance == null || activeSkinInstance == starterVisual || skinRoot == null) return;
 
@@ -121,21 +141,25 @@ public sealed class BalloonDogSkinSwitcher : MonoBehaviour
             ? sizeController.VisibleSizeMultiplier / Mathf.Max(.0001f, sizeController.MaximumSizeMultiplier)
             : 1f;
         skinRoot.localScale = Vector3.one * ratio;
+    }
 
-        if (playerCollider == null || !playerCollider.enabled) return;
-        float bottom = float.PositiveInfinity;
-        foreach (Renderer renderer in activeSkinRenderers)
+    public void AlignVisibleFeet(float animatedBottom, float hoverOffset)
+    {
+        if (activeSkinInstance == null || playerCollider == null || !playerCollider.enabled) return;
+        if (float.IsPositiveInfinity(animatedBottom))
         {
-            if (renderer == null || !renderer.enabled || !renderer.gameObject.activeInHierarchy ||
-                renderer is ParticleSystemRenderer || renderer is TrailRenderer || renderer is LineRenderer) continue;
-            bottom = Mathf.Min(bottom, renderer.bounds.min.y);
+            foreach (Renderer renderer in activeSkinRenderers)
+            {
+                if (renderer == null || !renderer.enabled || !renderer.gameObject.activeInHierarchy ||
+                    renderer is ParticleSystemRenderer || renderer is TrailRenderer || renderer is LineRenderer) continue;
+                animatedBottom = Mathf.Min(animatedBottom, renderer.bounds.min.y);
+            }
         }
-        if (float.IsPositiveInfinity(bottom)) return;
+        if (float.IsPositiveInfinity(animatedBottom)) return;
 
-        // The shrinking collider lowers the physics body. Follow its real foot
-        // height so different prefab pivots never push the dog into the road.
-        float correction = playerCollider.bounds.min.y + .03f - bottom;
-        skinRoot.position += Vector3.up * correction;
+        // Ground the current pose after the legs and body have moved this frame.
+        float correction = playerCollider.bounds.min.y + .01f + hoverOffset - animatedBottom;
+        activeSkinInstance.transform.position += Vector3.up * correction;
     }
 
     // Cark veya UI Button OnClick olayindan cagrilir.
@@ -270,7 +294,7 @@ public sealed class BalloonDogSkinSwitcher : MonoBehaviour
 
         currentSkinIndex = index;
         activeSkinRenderers = activeSkinInstance.GetComponentsInChildren<Renderer>(true);
-        ApplySkinSizeAndGrounding();
+        ApplySkinSize();
 
         if (rememberSelection && saveSelection)
         {
