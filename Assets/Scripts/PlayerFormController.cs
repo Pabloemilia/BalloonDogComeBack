@@ -20,11 +20,9 @@ public sealed class PlayerFormController : MonoBehaviour
     private Rigidbody playerRigidbody;
     private AirController airController;
     private BalloonDogSkinSwitcher skinSwitcher;
-    private BalloonSizeController sizeController;
-    private Transform rotorAnchorModel;
-    private Vector3 headContact;
-    private Quaternion headRestRotorRotation;
+    private BalloonDogRotorBackMount backMount;
     private Vector3 mountBase;
+    private Material mountMaterial;
     private Transform spinningRotor;
     private Transform counterRotor;
     private BalloonDogCategoryRotor.Variant rotorVariant;
@@ -43,7 +41,6 @@ public sealed class PlayerFormController : MonoBehaviour
         playerRigidbody = GetComponent<Rigidbody>();
         airController = GetComponent<AirController>();
         skinSwitcher = GetComponent<BalloonDogSkinSwitcher>();
-        sizeController = GetComponent<BalloonSizeController>();
 
         if (rotorVisual != null)
         {
@@ -77,6 +74,7 @@ public sealed class PlayerFormController : MonoBehaviour
             if (rotorVisual != null) rotorVisual.gameObject.SetActive(false);
             spinningRotor = null;
             counterRotor = null;
+            backMount = null;
         }
 
         rotorVisual = rotor;
@@ -317,6 +315,7 @@ public sealed class PlayerFormController : MonoBehaviour
             Destroy(child.gameObject);
         }
 
+        if (backMount != null) backMount.ForgetConnector();
         if (variant == BalloonDogCategoryRotor.Variant.Winged)
         {
             rotorVariant = variant;
@@ -343,6 +342,7 @@ public sealed class PlayerFormController : MonoBehaviour
         Bounds mountBounds = mount.GetComponent<MeshFilter>().sharedMesh.bounds;
         Vector3 bottom = new Vector3(mountBounds.center.x, mountBounds.min.y, mountBounds.center.z);
         mountBase = rotorVisual.InverseTransformPoint(mount.TransformPoint(bottom));
+        mountMaterial = mount.GetComponent<MeshRenderer>().sharedMaterial;
     }
 
     private void BuildLegacyRotor()
@@ -388,7 +388,7 @@ public sealed class PlayerFormController : MonoBehaviour
             new Vector3(0.28f, 0.72f, 0.28f),
             pinkBalloonMaterial);
 
-        // Kafaya bağlanan balon düğümü ve kısa ip.
+        // Keep the legacy hub detail and use its stem as the connector seat.
         CreateBalloonSphere(
             spinningRotor,
             "BalloonKnot",
@@ -408,101 +408,17 @@ public sealed class PlayerFormController : MonoBehaviour
     public void UpdateRotorAttachment()
     {
         if (rotorVisual == null || rotorVariant == BalloonDogCategoryRotor.Variant.Winged) return;
+
+        if (backMount == null)
+        {
+            backMount = rotorVisual.GetComponent<BalloonDogRotorBackMount>();
+            if (backMount == null) backMount = rotorVisual.gameObject.AddComponent<BalloonDogRotorBackMount>();
+        }
+
         Transform model = skinSwitcher != null && skinSwitcher.ActiveSkinInstance != null
             ? skinSwitcher.ActiveSkinInstance.transform
             : transform.Find("BalloonDogModel");
-        if (model == null) return;
-
-        if (rotorAnchorModel != model)
-        {
-            rotorAnchorModel = model;
-            headContact = model.InverseTransformPoint(FindHeadContact(model));
-            headRestRotorRotation = Quaternion.Inverse(model.rotation) * transform.rotation;
-        }
-
-        float size = sizeController != null
-            ? sizeController.VisibleSizeMultiplier / sizeController.MaximumSizeMultiplier
-            : 1f;
-        rotorVisual.localScale = Vector3.one * size;
-        rotorVisual.rotation = model.rotation * headRestRotorRotation;
-        // Seat the bottom of the actual mount against the head, not its mesh pivot.
-        Vector3 seat = model.TransformPoint(headContact) - rotorVisual.up * (.025f * size);
-        rotorVisual.position = seat - rotorVisual.TransformVector(mountBase);
-    }
-
-    private Vector3 FindHeadContact(Transform model)
-    {
-        Bounds body = default;
-        bool hasBody = false;
-        SkinnedMeshRenderer skinned = null;
-        MeshFilter classic = null;
-        float largestMeshHeight = 0f;
-        foreach (Renderer renderer in model.GetComponentsInChildren<Renderer>())
-        {
-            if (!renderer.enabled ||
-                renderer is TrailRenderer || renderer is ParticleSystemRenderer || renderer is LineRenderer) continue;
-            Bounds bounds = renderer.bounds;
-            if (renderer.name == "Head_Cranium")
-                return new Vector3(bounds.center.x, bounds.max.y, bounds.center.z);
-
-            if (hasBody) body.Encapsulate(bounds);
-            else body = bounds;
-            hasBody = true;
-
-            if (renderer is SkinnedMeshRenderer skin && skin.sharedMesh != null) skinned = skin;
-            if (bounds.size.y > largestMeshHeight && renderer.TryGetComponent(out MeshFilter filter) &&
-                filter.sharedMesh != null && filter.sharedMesh.isReadable)
-            {
-                classic = filter;
-                largestMeshHeight = bounds.size.y;
-            }
-        }
-
-        if (!hasBody) return model.position + transform.up;
-        Vector3 headCenter = body.center + transform.forward * (body.extents.z * .55f);
-        if (skinned != null)
-        {
-            foreach (Transform bone in skinned.bones)
-            {
-                if (bone == null || !string.Equals(bone.name, "head", System.StringComparison.OrdinalIgnoreCase)) continue;
-                headCenter = bone.position;
-                break;
-            }
-            Mesh baked = new Mesh();
-            skinned.BakeMesh(baked);
-            Vector3 contact = FindCrown(baked.vertices, skinned.transform, headCenter, body);
-            Destroy(baked);
-            return contact;
-        }
-
-        if (classic != null)
-            return FindCrown(classic.sharedMesh.vertices, classic.transform, headCenter, body);
-        return new Vector3(headCenter.x, body.max.y, headCenter.z);
-    }
-
-    private Vector3 FindCrown(Vector3[] vertices, Transform meshTransform, Vector3 headCenter, Bounds body)
-    {
-        // Restrict the search to the head so costume accessories over the back
-        // cannot become attachment points. Prefer the middle of the crown.
-        float maxLateral = body.size.y * .16f;
-        float maxDepth = body.size.y * .34f;
-        float highest = float.NegativeInfinity;
-        Vector3 up = transform.up;
-        Vector3 right = transform.right;
-        Vector3 forward = transform.forward;
-        Vector3 crown = new Vector3(headCenter.x, body.max.y, headCenter.z);
-        foreach (Vector3 vertex in vertices)
-        {
-            Vector3 point = meshTransform.TransformPoint(vertex);
-            Vector3 offset = point - headCenter;
-            float lateral = Mathf.Abs(Vector3.Dot(offset, right));
-            if (lateral > maxLateral || Mathf.Abs(Vector3.Dot(offset, forward)) > maxDepth) continue;
-            float height = Vector3.Dot(offset, up) - lateral * .45f;
-            if (height <= highest) continue;
-            highest = height;
-            crown = point;
-        }
-        return crown;
+        backMount.Configure(model, mountBase, mountMaterial);
     }
 
     private string GetActiveSkinId()
