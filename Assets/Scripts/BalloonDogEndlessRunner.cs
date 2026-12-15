@@ -28,7 +28,20 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
     [Header("Obstacle Palette Cycle")]
     [SerializeField, Min(0f)] private float paletteCycleSpeed = 10f;
     [SerializeField, Min(1f)] private float secondsPerPalette = 20f;
-    private float paletteRunSeconds;
+    private double paletteStartDistance;
+    private static readonly int TrimId = Shader.PropertyToID("_Trim");
+    private static readonly int RailId = Shader.PropertyToID("_Rail");
+    private static readonly int PreviousTrimId = Shader.PropertyToID("_PreviousTrim");
+    private static readonly int PreviousRailId = Shader.PropertyToID("_PreviousRail");
+    private static readonly int BlendSpanId = Shader.PropertyToID("_RailBlendSpan");
+    private static readonly Color[] StageTrim =
+    {
+        new Color32(245, 48, 61, 255),
+        new Color32(155, 224, 83, 255),
+        new Color32(255, 160, 60, 255),
+        new Color32(190, 115, 250, 255)
+    };
+    private MaterialPropertyBlock roadColors;
     public int CurrentPalette { get; private set; } = 1;
 
     private sealed class PaletteBinding
@@ -42,14 +55,16 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
             hitbox?.RefreshGeometry(target.sharedMesh);
         }
     }
-    private readonly List<PaletteBinding> paletteBindings = new List<PaletteBinding>();
+    private readonly Dictionary<BalloonDogEndlessContact, List<PaletteBinding>> paletteBindings = new();
     private readonly Dictionary<int, Dictionary<string, Mesh[]>> paletteMeshes =
         new Dictionary<int, Dictionary<string, Mesh[]>>();
 
     private sealed class Chunk
     {
         public Transform root;
+        public MeshRenderer floor;
         public double start;
+        public int palette;
         public readonly BalloonDogEndlessContact[] traps = new BalloonDogEndlessContact[RowsPerChunk];
         public readonly BalloonDogEndlessContact[] companions = new BalloonDogEndlessContact[RowsPerChunk];
         public readonly BalloonDogEndlessContact[] air = new BalloonDogEndlessContact[RowsPerChunk];
@@ -150,7 +165,8 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
             floor.transform.localPosition = new Vector3(bounds.center.x, floorY - bounds.size.y*.5f, ChunkLength*.5f);
             floor.transform.localScale = new Vector3(width, bounds.size.y, ChunkLength);
             floor.GetComponent<MeshFilter>().sharedMesh = mesh;
-            floor.GetComponent<MeshRenderer>().sharedMaterial = material;
+            c.floor = floor.GetComponent<MeshRenderer>();
+            c.floor.sharedMaterial = material;
             floor.GetComponent<BoxCollider>().size = Vector3.one;
             for(int row=0;row<RowsPerChunk;row++)
             {
@@ -190,6 +206,8 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
 
     private void Populate(Chunk c)
     {
+        c.palette = PaletteAt(c.start);
+        ApplyRoadPalette(c, PaletteAt(c.start - ChunkLength));
         // Wide mechanisms keep their authored position. Only measured narrow
         // traps may pair up, leaving a player-sized corridor.
         for(int row=0;row<RowsPerChunk;row++)
@@ -201,6 +219,7 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
         {
             double distance=c.start+FirstObstacleDistance+row*RowSpacing;
             var trap=TakeTrap();c.traps[row]=trap;
+            ApplyTrapPalette(trap, c.palette);
             var profile=placements[trap];
             trap.transform.SetParent(c.root,false);
             bool right=random.Next(2)==1;
@@ -216,6 +235,7 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
                 if(companion!=null)
                 {
                     c.companions[row]=companion;
+                    ApplyTrapPalette(companion, c.palette);
                     companion.transform.SetParent(c.root,false);
                     var otherProfile=placements[companion];
                     // Change the route without demanding an instant edge-to-edge turn.
@@ -273,7 +293,7 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
         if(!running) return;
         if(tutorial) AdvanceTutorial();
         AdvanceRunSpeed(Time.deltaTime);
-        AdvancePalette(Time.deltaTime);
+        CurrentPalette = PaletteAt(Math.Floor((origin + runner.transform.position.z) / ChunkLength) * ChunkLength);
         runner.SetDifficultyMultiplier(1f);
     }
 
@@ -319,18 +339,66 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
         runner.ConfigureForwardSpeed(speed);
     }
 
-    private void AdvancePalette(float deltaTime)
+    private int PaletteAt(double chunkStart)
     {
-        // Update only calls this during active play. Continue, pause and world
-        // rebasing retain the same palette and do not advance its timer.
-        if (tutorial || runner == null || runner.CurrentForwardSpeed < paletteCycleSpeed) return;
-        paletteRunSeconds += Mathf.Max(0f, deltaTime);
-        int next = 1 + Mathf.FloorToInt(paletteRunSeconds / Mathf.Max(1f, secondsPerPalette)) % 4;
-        if (next == CurrentPalette) return;
-        CurrentPalette = next;
-        // Update visible AND pooled traps together, including companion traps.
-        // Mesh swaps preserve transforms, animator phase and contact consumption.
-        foreach (var binding in paletteBindings) binding.Apply(CurrentPalette);
+        double distance = chunkStart - paletteStartDistance;
+        if (tutorial || distance <= 0d) return 1;
+
+        // Convert distance to time on the nominal speed curve so a stage can be
+        // placed ahead of the player, regardless of slowdowns or a paused run.
+        double start = startingRunSpeed;
+        double maximum = Math.Max(start, maximumRunSpeed);
+        double ramp = Math.Max(.01d, secondsToMaximumSpeed);
+        double acceleration = (maximum - start) / ramp;
+        double lateSpeedDistance = NominalDistance(LateRunSpeedThreshold, start, maximum, acceleration, ramp);
+        double rampDistance = NominalDistance(ramp, start, maximum, acceleration, ramp);
+        double elapsed;
+        if (distance >= lateSpeedDistance)
+            elapsed = LateRunSpeedThreshold + (distance - lateSpeedDistance) / LateRunSpeed;
+        else if (distance >= rampDistance)
+            elapsed = ramp + (distance - rampDistance) / maximum;
+        else
+            elapsed = 2d * distance / (start + Math.Sqrt(start * start + 2d * acceleration * distance));
+
+        double paletteStartTime = paletteCycleSpeed <= start ? 0d
+            : paletteCycleSpeed <= maximum && acceleration > 0d ? (paletteCycleSpeed - start) / acceleration
+            : paletteCycleSpeed <= LateRunSpeed ? LateRunSpeedThreshold : double.PositiveInfinity;
+        if (paletteStartTime > LateRunSpeedThreshold)
+            paletteStartTime = paletteCycleSpeed <= LateRunSpeed ? LateRunSpeedThreshold : double.PositiveInfinity;
+        double duration = Math.Max(secondsPerPalette, ChunkLength / Math.Max(maximum, LateRunSpeed));
+        double stages = Math.Floor(Math.Max(0d, elapsed - paletteStartTime) / duration);
+        return 1 + (int)(stages % StageTrim.Length);
+    }
+
+    private static double NominalDistance(double time, double start, double maximum, double acceleration, double ramp)
+    {
+        double acceleratingTime = Math.Min(time, ramp);
+        return acceleratingTime * (start + .5d * acceleration * acceleratingTime)
+            + (time - acceleratingTime) * maximum;
+    }
+
+    private void ApplyRoadPalette(Chunk chunk, int previousPalette)
+    {
+        Material material = chunk.floor.sharedMaterial;
+        if (!material.HasProperty(BlendSpanId)) return;
+        roadColors ??= new MaterialPropertyBlock();
+        Color trim = chunk.palette == 1 ? material.GetColor(TrimId) : StageTrim[chunk.palette - 1];
+        Color rail = chunk.palette == 1 ? material.GetColor(RailId) : Color.Lerp(trim, Color.black, .32f);
+        Color previousTrim = previousPalette == 1 ? material.GetColor(TrimId) : StageTrim[previousPalette - 1];
+        Color previousRail = previousPalette == 1 ? material.GetColor(RailId) : Color.Lerp(previousTrim, Color.black, .32f);
+        roadColors.SetColor(TrimId, trim);
+        roadColors.SetColor(RailId, rail);
+        roadColors.SetColor(PreviousTrimId, previousTrim);
+        roadColors.SetColor(PreviousRailId, previousRail);
+        // Finish blending before the first obstacle in the new palette.
+        roadColors.SetFloat(BlendSpanId, FirstObstacleDistance / ChunkLength);
+        chunk.floor.SetPropertyBlock(roadColors);
+    }
+
+    private void ApplyTrapPalette(BalloonDogEndlessContact trap, int palette)
+    {
+        // A trap's palette is fixed until its chunk has left the screen and it returns to the pool.
+        foreach (var binding in paletteBindings[trap]) binding.Apply(palette);
     }
 
     private Dictionary<string, Mesh[]> GetPaletteMeshes(int artId)
@@ -419,6 +487,10 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
         var label=new GameObject("Text",typeof(RectTransform),typeof(TextMeshProUGUI)); label.transform.SetParent(card.transform,false);
         var lr=label.GetComponent<RectTransform>(); lr.anchorMin=Vector2.zero;lr.anchorMax=Vector2.one;lr.offsetMin=new Vector2(24,12);lr.offsetMax=new Vector2(-24,-12);
         instruction=label.GetComponent<TMP_Text>(); instruction.fontSize=35;instruction.alignment=TextAlignmentOptions.Center;instruction.color=new Color(.65f,1,.94f);instruction.raycastTarget=false;
+        BalloonDogTitanFont.Apply(instruction);
+        instruction.enableAutoSizing = true;
+        instruction.fontSizeMin = 24f;
+        instruction.fontSizeMax = 35f;
         nextTutorialStepAt=Time.time+.5f;
     }
     private void AdvanceTutorial()
@@ -427,7 +499,7 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
         // the actual action; elapsed time alone never completes a step.
         if(air!=null && air.NormalizedAir<.95f) air.ResetToFull();
         string[] prompts={"DRAG LEFT to move", "DRAG RIGHT to move", "TAP THE BLUE BUTTON to shrink", "DOUBLE TAP to fly", "DOUBLE TAP again to land"};
-        instruction.text=prompts[tutorialStep];
+        instruction.text = BalloonDogLanguage.Translate(prompts[tutorialStep]);
         if(Time.time<nextTutorialStepAt) return;
         bool done=tutorialStep==0 ? runner.transform.position.x < -width*.22f :
             tutorialStep==1 ? runner.transform.position.x > width*.22f :
@@ -438,6 +510,7 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
         tutorialStep++;nextTutorialStepAt=Time.time+.5f;
         if(tutorialStep<5) return;
         tutorial=false;PlayerPrefs.SetInt(TutorialKey,1);PlayerPrefs.Save();air?.ResetToFull();
+        paletteStartDistance = origin + runner.transform.position.z;
         endlessStartDistance=score!=null ? score.DistanceTravelled : origin+runner.transform.position.z;
         // Update individual rows, including the current chunk. Filtering by
         // chunk start used to leave up to a hundred metres empty after learning.
@@ -504,6 +577,8 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
         // Contact boxes follow the actual animated parts, not an invisible solid
         // rectangle spanning the entire animation's empty space.
         var palettes = GetPaletteMeshes(artId);
+        var bindings = new List<PaletteBinding>();
+        paletteBindings.Add(contact, bindings);
         foreach(var mesh in view.GetComponentsInChildren<MeshFilter>(true))
         {
             if(mesh.sharedMesh==null || mesh.GetComponent<MeshRenderer>()==null) continue;
@@ -523,8 +598,7 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
                 meshes = palettes[PalettePartPath(mesh.transform, view.transform)],
                 hitbox = hitbox
             };
-            binding.Apply(CurrentPalette);
-            paletteBindings.Add(binding);
+            bindings.Add(binding);
         }
         // VFX particles are not meshes and need their own emission-aware contact.
         BalloonDogFlameHazard.Install(view);

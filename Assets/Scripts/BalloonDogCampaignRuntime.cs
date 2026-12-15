@@ -194,7 +194,7 @@ public sealed class BalloonDogCampaignRuntime : MonoBehaviour
         }
         else if (IsActive("ModernSettingsScreen"))
         {
-            InvokeButton("SettingsClose");
+            InvokeButton(IsActive("LanguageContent") ? "LanguageBack" : "SettingsClose");
         }
         else if (IsActive("ModernMarketScreen"))
         {
@@ -202,7 +202,7 @@ public sealed class BalloonDogCampaignRuntime : MonoBehaviour
         }
         else if (IsActive("ModernSkinsScreen"))
         {
-            InvokeButton("SkinsClose");
+            InvokeButton(IsActive("CollectionHome") ? "CollectionHome" : "SkinsClose");
         }
         else if (IsActive("ModernPauseScreen"))
         {

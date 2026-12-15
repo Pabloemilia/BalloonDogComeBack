@@ -11,7 +11,7 @@ public sealed partial class BalloonDogModernUI
     private const float MissionWindowWidth = 940f;
     private const float MissionWindowHeight = 1340f;
     private const float MissionRowHeight = 236f;
-    private const float MissionViewportHeight = 736f;
+    private const float MissionViewportHeight = 3f * MissionRowHeight;
     private GameObject missionsPopup;
     private RectTransform missionsWindow;
     private RectTransform missionsEntry;
@@ -85,11 +85,11 @@ public sealed partial class BalloonDogModernUI
         BuildMissionClose();
         dailyTab = CreateButton(missionsWindow,"DailyTab","DAILY",new Vector2(-211f,445f),new Vector2(402f,114f),Cyan,Color.white,()=>SetMissionsTab(false),48f);
         normalTab = CreateButton(missionsWindow,"NormalTab","MISSIONS",new Vector2(211f,445f),new Vector2(402f,114f),Cyan,Color.white,()=>SetMissionsTab(true),48f);
-        missionsTimer = CreateText(missionsWindow,"ResetTimer","",new Vector2(0f,337f),new Vector2(840f,52f),32f,
+        missionsTimer = CreateText(missionsWindow,"ResetTimer","",new Vector2(0f,337f),new Vector2(840f,56f),37f,
             new Color(.28f,.45f,.65f),FontStyles.Normal,TextAlignmentOptions.Center);
 
         RectTransform viewport = CreateRect("MissionViewport",missionsWindow);
-        SetRect(viewport,new Vector2(0f,-86f),new Vector2(850f,MissionViewportHeight));
+        SetRect(viewport,new Vector2(0f,-72f),new Vector2(850f,MissionViewportHeight));
         Image hit = viewport.gameObject.AddComponent<Image>();
         hit.color = new Color(1f,1f,1f,.001f);
         viewport.gameObject.AddComponent<RectMask2D>();
@@ -107,8 +107,8 @@ public sealed partial class BalloonDogModernUI
         missionsScroll.vertical = false;
         missionsScroll.movementType = ScrollRect.MovementType.Clamped;
         missionsScroll.scrollSensitivity = 45f;
-        missionsFooter = CreateText(missionsWindow,"PermanentHint","Stage 5 reward: "+BalloonDogMissionProgress.MilestoneGemReward+" gems\nSwipe up for more missions",
-            new Vector2(0f,-550f),new Vector2(840f,100f),32f,MissionInk,FontStyles.Normal,TextAlignmentOptions.Center);
+        missionsFooter = CreateText(missionsWindow,"PermanentHint",string.Empty,
+            new Vector2(0f,-550f),new Vector2(860f,130f),36f,MissionInk,FontStyles.Normal,TextAlignmentOptions.Center);
         missionsPopup.SetActive(false);
     }
 
@@ -238,6 +238,8 @@ public sealed partial class BalloonDogModernUI
     private void SetMissionsTab(bool permanent)
     {
         normalMissions = permanent;
+        missionsFooter.text = BalloonDogLanguage.Format("Stage 5 reward: {0} gems\nSwipe up for more missions",
+            BalloonDogMissionProgress.MilestoneGemReward);
         resetMissionScroll = true;
         StyleMissionTab(dailyTab,!permanent);
         StyleMissionTab(normalTab,permanent);
@@ -270,7 +272,8 @@ public sealed partial class BalloonDogModernUI
         if (normalMissions) { missionsTimer.text = "Permanent progress"; return; }
         DateTime day = DateTime.ParseExact(BalloonDogMissions.Progress.Day,"yyyy-MM-dd",CultureInfo.InvariantCulture);
         TimeSpan remaining = day.AddDays(1)-DateTime.UtcNow;
-        missionsTimer.text = "Resets in "+string.Format("{0:00}:{1:00}:{2:00}",Math.Max(0,(int)remaining.TotalHours),Math.Max(0,remaining.Minutes),Math.Max(0,remaining.Seconds));
+        missionsTimer.text = BalloonDogLanguage.Format("Resets in {0}",
+            string.Format("{0:00}:{1:00}:{2:00}", Math.Max(0,(int)remaining.TotalHours), Math.Max(0,remaining.Minutes), Math.Max(0,remaining.Seconds)));
     }
     private void UpdateMissionsPopup()
     {
@@ -327,19 +330,19 @@ public sealed partial class BalloonDogModernUI
         bool done = permanent ? state.Finished(id) : state.DailyClaimed[id];
         bool ready = permanent ? state.CanClaimNormal(id,owned,scale) : state.CanClaimDaily(id,scale);
         string title = permanent ? state.NormalTitle(id,scale) : state.DailyTitle(id,scale);
-        if (permanent) CreateText(row,"Stage",done ? "COMPLETED" : "STAGE "+(state.Stages[id]+1),
-            new Vector2(-127f,-20f),new Vector2(562f,32f),25f,new Color(.25f,.50f,.68f),FontStyles.Normal,TextAlignmentOptions.Left);
+        if (permanent) CreateText(row,"Stage",done ? "COMPLETED" : BalloonDogLanguage.Format("STAGE {0}", state.Stages[id] + 1),
+            new Vector2(-127f,-20f),new Vector2(562f,36f),30f,new Color(.09f,.35f,.58f),FontStyles.Normal,TextAlignmentOptions.Left);
         TMP_Text label = CreateText(row,"Task",title,new Vector2(-127f,permanent ? -86f : -66f),
             new Vector2(562f,permanent ? 96f : 108f),44f,MissionInk,FontStyles.Normal,TextAlignmentOptions.Left);
         label.enableWordWrapping = true;
         label.enableAutoSizing = true;
-        label.fontSizeMin = 38f;
-        label.fontSizeMax = 44f;
+        label.fontSizeMin = 29f;
+        label.fontSizeMax = 47f;
         double target = permanent ? state.NormalTarget(id,scale) : state.DailyTarget(id,scale);
         double value = permanent ? state.NormalValue(id,owned) : state.DailyValue(id);
         if (permanent && id == 4) { target /= 60d; value /= 60d; }
         MissionBar(row,new Vector2(-127f,-174f),new Vector2(562f,62f),Math.Min(1d,value/target),done ? "DONE" :
-            Math.Floor(Math.Min(value,target)).ToString("N0",CultureInfo.InvariantCulture)+" / "+target.ToString("N0",CultureInfo.InvariantCulture));
+            Math.Floor(Math.Min(value,target)).ToString("N0")+" / "+target.ToString("N0"));
         int gems = permanent ? state.NormalGemReward(id) : 0;
         int coins = permanent ? state.NormalCoinReward(id,scale) : state.DailyReward(id,scale);
         if (!done) MissionReward(row,new Vector2(307f,-57f),gems > 0 ? gems : coins,gems > 0);
@@ -350,7 +353,7 @@ public sealed partial class BalloonDogModernUI
                 RebuildMissionRows();
             },38f);
         else CreateText(row,"Status",done ? "CLAIMED" : "IN PROGRESS",new Vector2(307f,-157f),new Vector2(232f,76f),
-            27f,new Color(.32f,.50f,.67f),FontStyles.Normal,TextAlignmentOptions.Center);
+            30f,new Color(.09f,.33f,.55f),FontStyles.Normal,TextAlignmentOptions.Center);
         CreateImage(row,"Divider",new Vector2(0f,-231f),new Vector2(840f,2f),new Color(.25f,.75f,.9f,.5f),false);
         // Rows pivot at their top. Children must use the same origin, rather than the row's centre.
         // Mixing those origins previously added half a row of blank space and clipped the final bar.
@@ -396,11 +399,11 @@ public sealed partial class BalloonDogModernUI
             position+new Vector2(-91f,0f),new Vector2(56f,56f));
         icon.preserveAspect = true;
         icon.raycastTarget = false;
-        TMP_Text value = CreateText(parent,"RewardValue",amount.ToString("N0",CultureInfo.InvariantCulture),
+        TMP_Text value = CreateText(parent,"RewardValue",amount.ToString("N0"),
             position+new Vector2(27f,0f),new Vector2(178f,70f),46f,MissionInk,FontStyles.Normal,TextAlignmentOptions.Left);
         value.enableAutoSizing = true;
         value.fontSizeMin = 36f;
-        value.fontSizeMax = 46f;
+        value.fontSizeMax = 50f;
     }
     private static void MissionBar(Transform parent, Vector2 position, Vector2 size, double fraction, string value)
     {
@@ -414,7 +417,7 @@ public sealed partial class BalloonDogModernUI
             new Vector2(fillWidth,size.y-8f),Mathf.Max(1f,Mathf.Min(fillWidth*.5f,(size.y-8f)*.5f)),
             new Color(.15f,1f,.67f),new Color(0f,.72f,.39f));
         fill.gameObject.SetActive(fillWidth >= 2f);
-        CreateText(track.transform,"ProgressValue",value,Vector2.zero,size-new Vector2(14f,2f),33f,
+        CreateText(track.transform,"ProgressValue",value,Vector2.zero,size-new Vector2(14f,2f),36f,
             MissionInk,FontStyles.Normal,TextAlignmentOptions.Center);
     }
     private static Image MissionSurface(Transform parent, string name, Vector2 position, Vector2 size, float radius, Color top, Color bottom)

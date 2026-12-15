@@ -12,12 +12,19 @@ public sealed class GameAudioController : MonoBehaviour
     private AudioClip transformClip;
     private AudioClip glideExitClip;
     private AudioSource music;
+    private AudioSource runMusic;
+    private float musicLevel;
+    private float runBlend;
+    private bool running;
     private AudioClip impactClip;
     private AudioClip flameClip;
     private readonly AudioSource[] impactVoices = new AudioSource[4];
     private int nextImpactVoice;
     private static bool effectsEnabled = true;
     private static float musicPosition;
+    public const string EffectsVolumeKey = "BalloonDog.EffectsVolume";
+    public static float EffectsVolume { get; private set; } = 1f;
+    private AudioClip warningClip;
     private AudioClip deathClip;
     private AudioSource menuSource;
     private AudioClip menuClick;
@@ -52,22 +59,31 @@ public sealed class GameAudioController : MonoBehaviour
         music.playOnAwake = false;
         music.loop = true;
         music.clip = LoadClip("CloudTrack");
+        runMusic = gameObject.AddComponent<AudioSource>();
+        runMusic.playOnAwake = false;
+        runMusic.loop = true;
+        runMusic.clip = LoadClip("SkySprint");
+        running = MainMenuController.StartImmediatelyOnNextSceneLoad && runMusic.clip != null;
+        runBlend = running ? 1f : 0f;
         SetMix(PlayerPrefs.GetInt("BalloonDog.SoundEnabled",1) != 0,
             PlayerPrefs.GetFloat("BalloonDog.MasterVolume",.85f));
         if (music.clip != null)
         {
             music.time = Mathf.Repeat(musicPosition,music.clip.length);
-            music.Play();
+            if (!running) music.Play();
         }
+        if (running) runMusic.Play();
         hitClip = BuildTone("Hit", 120f, 0.16f, 0.24f, 0.55f);
         transformClip = BuildTone("Transform", 320f, 0.2f, 0.2f, 1.8f);
         deathClip = BuildPop();
+        warningClip = BuildTone("LowAir", 690f, .28f, .21f, .73f);
     }
 
     public static void PlayPickup() => Play(instance != null ? instance.pickupClip : null, 0.65f);
     public static void PlayHit() => Play(instance != null ? instance.hitClip : null, 0.75f);
     public static void PlayTransform() => Play(instance != null ? instance.transformClip : null, 0.65f);
     public static void PlayGlideExit() => Play(instance != null ? instance.glideExitClip : null, .62f);
+    public static void PlayLowAir() => Play(instance != null ? instance.warningClip : null, .6f);
     public static void PlayDeath() => Play(instance != null ? instance.deathClip : null, .65f);
 
     public static void PlayMenuClick()
@@ -79,12 +95,50 @@ public sealed class GameAudioController : MonoBehaviour
 
     public static void SetMix(bool soundEnabled, float musicVolume)
     {
-        effectsEnabled = soundEnabled;
+        EffectsVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(EffectsVolumeKey, 1f));
+        effectsEnabled = soundEnabled && EffectsVolume > 0f;
         if (instance == null) return;
-        instance.source.mute = !soundEnabled;
+        instance.source.volume = instance.menuSource.volume = EffectsVolume;
+        instance.source.mute = instance.menuSource.mute = !effectsEnabled;
         foreach (AudioSource voice in instance.impactVoices)
-            if (voice != null) voice.mute = !soundEnabled;
-        if (instance.music != null) instance.music.volume = .20f * Mathf.Clamp01(musicVolume);
+            if (voice != null)
+            {
+                voice.mute = !effectsEnabled;
+                voice.volume = .74f * EffectsVolume;
+            }
+        instance.musicLevel = .20f * Mathf.Clamp01(musicVolume);
+        instance.ApplyMusicLevels();
+    }
+
+    public static void SetRunMusic(bool active)
+    {
+        if (instance == null || instance.runMusic.clip == null || instance.running == active) return;
+        instance.running = active;
+        AudioSource incoming = active ? instance.runMusic : instance.music;
+        if (!incoming.isPlaying)
+        {
+            if (!active) incoming.UnPause();
+            if (!incoming.isPlaying) incoming.Play();
+        }
+        if (active && instance.runBlend == 1f) instance.music.Pause();
+        if (!active && instance.runBlend == 0f) instance.runMusic.Stop();
+    }
+
+    private void Update()
+    {
+        float target = running ? 1f : 0f;
+        if (runBlend == target || AudioListener.pause) return;
+        runBlend = Mathf.MoveTowards(runBlend, target, Time.unscaledDeltaTime / .65f);
+        ApplyMusicLevels();
+        if (runBlend == 1f) music.Pause();
+        if (runBlend == 0f) runMusic.Stop();
+    }
+
+    private void ApplyMusicLevels()
+    {
+        float angle = runBlend * Mathf.PI * .5f;
+        music.volume = runBlend >= 1f ? 0f : musicLevel * Mathf.Cos(angle);
+        runMusic.volume = musicLevel * .87f * Mathf.Sin(angle);
     }
 
     public static bool WorldEffectsEnabled => effectsEnabled && instance != null;
@@ -104,7 +158,7 @@ public sealed class GameAudioController : MonoBehaviour
         }
         voice.transform.position = position;
         voice.clip = instance.impactClip;
-        voice.volume = .74f;
+        voice.volume = .74f * EffectsVolume;
         voice.Play();
     }
 
@@ -144,8 +198,11 @@ public sealed class GameAudioController : MonoBehaviour
         for (int i = 0; i < samples.Length; i++)
         {
             float t = (float)i / samples.Length;
-            float envelope = Mathf.Min(1f, t * 50f) * (1f - t) * (1f - t);
-            samples[i] = ((float)random.NextDouble() * 2f - 1f) * envelope * .35f;
+            float seconds = i / (float)rate;
+            float envelope = Mathf.Min(1f, t * 60f) * Mathf.Exp(-5f * t) * (1f - t);
+            float pitch = 2f * Mathf.PI * (115f * seconds + 9f * (1f - Mathf.Exp(-55f * seconds)));
+            float snap = ((float)random.NextDouble() * 2f - 1f) * Mathf.Exp(-24f * t);
+            samples[i] = envelope * (.47f * Mathf.Sin(pitch) + .21f * snap);
         }
         AudioClip clip = AudioClip.Create("BalloonPop", samples.Length, 1, rate, false);
         clip.SetData(samples, 0);
@@ -221,6 +278,7 @@ public sealed class GameAudioController : MonoBehaviour
         if (hitClip != null) Destroy(hitClip);
         if (transformClip != null) Destroy(transformClip);
         if (deathClip != null) Destroy(deathClip);
+        if (warningClip != null) Destroy(warningClip);
         if (menuClick != null) Destroy(menuClick);
         instance = null;
     }

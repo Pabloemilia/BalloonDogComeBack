@@ -191,7 +191,7 @@ public sealed class BalloonDogCourseTests
     }
 
     [UnityTest]
-    public IEnumerator DeathSkipsContinueWhenNoRewardedProviderIsConfigured()
+    public IEnumerator DeathShowsContinueWithoutProviderAndExpiresWithoutReviving()
     {
         EditorSceneManager.OpenScene("Assets/Scenes/Boot.unity", OpenSceneMode.Single);
         yield return new EnterPlayMode();
@@ -202,6 +202,12 @@ public sealed class BalloonDogCourseTests
         Call(manager.GetType(), manager, "TriggerGameOver", "TEST DEATH");
         Component death = manager.GetComponent(RuntimeType("BalloonDogDeathAnimation"));
         Call(death.GetType(), death, "Advance", .65f);
+        Assert.That(GameObject.Find("ContinueOfferCanvas"), Is.Not.Null);
+        Component prompt = manager.GetComponent(promptType);
+        Call(promptType, prompt, "WatchAd");
+        Assert.That((bool)manager.GetType().GetProperty("IsContinuePending").GetValue(manager), Is.True);
+        Assert.That((bool)promptType.GetProperty("WaitingForAd").GetValue(prompt), Is.False);
+        Call(promptType, prompt, "Advance", 4f);
         Assert.That(GameObject.Find("ContinueOfferCanvas"), Is.Null);
         Assert.That((bool)manager.GetType().GetProperty("IsResultFinalized").GetValue(manager), Is.True);
         Time.timeScale = 1f;

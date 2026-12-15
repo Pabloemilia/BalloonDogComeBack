@@ -25,7 +25,7 @@ public sealed class BalloonDogContinuePrompt : MonoBehaviour
     private float adWait;
     private int generation;
     private static Sprite rounded;
-    private Sprite panelSprite;
+    private Sprite originalPanelSprite;
     private Sprite timerSprite;
     private Material panelPressMaterial;
 
@@ -119,8 +119,8 @@ public sealed class BalloonDogContinuePrompt : MonoBehaviour
             Destroy(overlay);
         }
         overlay = null;
-        if (panelSprite != null) Destroy(panelSprite);
-        panelSprite = null;
+        if (originalPanelSprite != null) Destroy(originalPanelSprite);
+        originalPanelSprite = null;
         if (panelPressMaterial != null) Destroy(panelPressMaterial);
         panelPressMaterial = null;
         if (timerSprite != null)
@@ -156,30 +156,42 @@ public sealed class BalloonDogContinuePrompt : MonoBehaviour
         safe.gameObject.AddComponent<BalloonDogSafeArea>();
         RectTransform layout = Rect("ContinueLayout", safe, Vector2.zero, new Vector2(1080f, 1920f));
         layout.gameObject.AddComponent<BalloonDogSettingsFit>();
-        Texture2D artwork = Resources.Load<Texture2D>("ContinueUI/ContinuePanel");
-        if (artwork == null)
+        BalloonDogLanguage language = BalloonDogLanguage.Instance;
+        Sprite artwork = language.LoadArtwork("Continue");
+        bool useOriginal = artwork == null;
+        if (useOriginal)
         {
-            Debug.LogError("Missing ContinueUI/ContinuePanel artwork", this);
-            manager.ExpireContinueOffer();
-            return;
+            artwork = CreateOriginalPanelSprite();
+            if (artwork == null)
+            {
+                Debug.LogError("Missing ContinueUI/ContinuePanel artwork", this);
+                manager.ExpireContinueOffer();
+                return;
+            }
         }
-        // Runtime sprite cropping leaves the approved source artwork unchanged.
-        // Its transparent outer margin is excluded; the visible card stays 900 x 600.
-        float sx = artwork.width / 1536f;
-        float sy = artwork.height / 1024f;
-        panelSprite = Sprite.Create(artwork,
-            new UnityEngine.Rect(52f * sx, 79f * sy, 1433f * sx, 865f * sy),
-            new Vector2(.5f, .5f), 100f, 0, SpriteMeshType.FullRect);
-        Image panel = Box("ContinueCard", layout, Vector2.zero, new Vector2(900f, 600f), Color.white);
-        panel.sprite = panelSprite;
-        panel.raycastTarget = false;
 
-        // Replace the painted preview timer with a live strip in the same location.
-        Image track = Box("CountdownTrack", panel.transform, ArtPosition(770f, 140f),
-            ArtSize(1318f, 42f), new Color(0f, .25f, .55f, 1f));
-        track.sprite = RoundedSprite(); track.type = Image.Type.Sliced;
-        track.gameObject.AddComponent<Mask>().showMaskGraphic = true;
-        track.raycastTarget = false;
+        // Bounds are measured from the top-left of the visible card.
+        (Rect timer, Rect button) = useOriginal
+            ? (new Rect(59, 39, 1318, 42), new Rect(200, 500, 1034, 200))
+            : language.CurrentCode switch
+            {
+                "tr" => (new Rect(40, 38, 515, 28), new Rect(57, 308, 476, 125)),
+                "es" => (new Rect(44, 38, 544, 35), new Rect(59, 303, 500, 136)),
+                _ => (new Rect(38, 39, 515, 30), new Rect(41, 320, 506, 125))
+            };
+        Vector2 sourceSize = useOriginal ? new Vector2(1433, 865) : artwork.rect.size;
+        Vector2 panelSize = useOriginal ? new Vector2(900, 600) : sourceSize * (900f / sourceSize.x);
+        Vector2 scale = panelSize / sourceSize;
+        Image panel = Box("ContinueCard", layout, Vector2.zero, panelSize, Color.white);
+        panel.sprite = artwork;
+
+        Vector2 timerSize = Vector2.Scale(useOriginal ? timer.size : timer.size - Vector2.one * 2f, scale);
+        Image track = Box("CountdownTrack", panel.transform, ArtworkPosition(timer, sourceSize, scale),
+            timerSize, useOriginal ? new Color(0f, .25f, .55f, 1f) : Color.white);
+        track.sprite = RoundedSprite();
+        track.type = Image.Type.Sliced;
+        if (!useOriginal) track.pixelsPerUnitMultiplier = 32f / timerSize.y;
+        track.gameObject.AddComponent<Mask>().showMaskGraphic = useOriginal;
         Texture2D gradient = new Texture2D(256, 1, TextureFormat.RGBA32, false);
         gradient.wrapMode = TextureWrapMode.Clamp;
         for (int x = 0; x < 256; x++)
@@ -191,43 +203,50 @@ public sealed class BalloonDogContinuePrompt : MonoBehaviour
         Stretch(timerFill.rectTransform);
         timerFill.raycastTarget = false;
 
-        // The panel itself is rendered once. Press shading is confined to the
-        // green face by its shader; no second copy can leave a rectangular seam.
+        // Tint only the painted ad button while preserving the panel around it.
+        float radius = useOriginal ? 58f : button.height * .22f;
         Shader pressShader = Resources.Load<Shader>("ContinueUI/ContinuePress");
         if (pressShader != null && pressShader.isSupported)
         {
             panelPressMaterial = new Material(pressShader);
+            Vector2 textureSize = useOriginal ? new Vector2(1536, 1024) : sourceSize;
+            Vector2 shaderCenter = useOriginal ? button.center + new Vector2(52, 80) : button.center;
+            panelPressMaterial.SetVector("_ArtworkSize", new Vector4(textureSize.x, textureSize.y, 0f, 0f));
+            panelPressMaterial.SetVector("_ButtonFace", new Vector4(shaderCenter.x, shaderCenter.y, button.width, button.height));
+            panelPressMaterial.SetFloat("_CornerRadius", radius);
             panel.material = panelPressMaterial;
         }
-        else Debug.LogWarning("Continue press shader unavailable; original panel kept without tint.", this);
         RectTransform buttonRect = Rect("WatchAdButton", panel.transform,
-            ArtPosition(769f, 680f), ArtSize(1034f, 200f));
+            ArtworkPosition(button, sourceSize, scale), Vector2.Scale(button.size, scale));
         watch = buttonRect.gameObject.AddComponent<Button>();
         watch.targetGraphic = panel;
         watch.navigation = new Navigation { mode = Navigation.Mode.None };
         watch.onClick.AddListener(WatchAd);
         BalloonDogDirectPressButton input = buttonRect.gameObject.AddComponent<BalloonDogDirectPressButton>();
-        input.Configure(watch, buttonRect, new Vector2(58f / 1034f, 58f / 200f), true);
+        input.Configure(watch, buttonRect, new Vector2(radius / button.width, radius / button.height), true);
         input.UsePanelPressMaterial(panelPressMaterial);
 
-        // Transient ad status sits below the card; the approved bottom caption
-        // remains untouched in the panel art.
-        hint = Text(panel.transform, "ContinueHint", "", new Vector2(0f, -340f),
+        // Transient ad status sits below the card.
+        hint = Text(panel.transform, "ContinueHint", "", new Vector2(0f, useOriginal ? -340f : -panelSize.y * .5f - 36f),
             new Vector2(930f, 64f), 28f, Color.white);
         hint.outlineColor = new Color(.01f, .12f, .26f, 1f);
         hint.outlineWidth = .18f;
     }
 
-    // Source-space coordinates, measured from the top-left of the approved PNG.
-    private static Vector2 ArtPosition(float x, float y)
+    private Sprite CreateOriginalPanelSprite()
     {
-        return new Vector2(((x - 52f) / 1433f - .5f) * 900f,
-            (.5f - (y - 80f) / 865f) * 600f);
+        Texture2D texture = Resources.Load<Texture2D>("ContinueUI/ContinuePanel");
+        if (texture == null) return null;
+        float width = texture.width / 1536f;
+        float height = texture.height / 1024f;
+        originalPanelSprite = Sprite.Create(texture, new Rect(52 * width, 79 * height, 1433 * width, 865 * height),
+            new Vector2(.5f, .5f), 100f, 0, SpriteMeshType.FullRect);
+        originalPanelSprite.name = "ContinuePanel";
+        return originalPanelSprite;
     }
-    private static Vector2 ArtSize(float width, float height)
-    {
-        return new Vector2(width / 1433f * 900f, height / 865f * 600f);
-    }
+
+    private static Vector2 ArtworkPosition(Rect region, Vector2 sourceSize, Vector2 scale) =>
+        Vector2.Scale(region.center - sourceSize * .5f, new Vector2(scale.x, -scale.y));
 
     private static RectTransform Rect(string name, Transform parent, Vector2 position, Vector2 size)
     {
@@ -254,7 +273,7 @@ public sealed class BalloonDogContinuePrompt : MonoBehaviour
         BalloonDogTitanFont.Apply(text);
         text.text = value; text.fontSize = fontSize; text.color = color;
         text.alignment = TextAlignmentOptions.Center; text.raycastTarget = false;
-        text.enableAutoSizing = true; text.fontSizeMin = fontSize * 0.7f; text.fontSizeMax = fontSize;
+        text.enableAutoSizing = true; text.fontSizeMin = fontSize * 0.45f; text.fontSizeMax = fontSize;
         return text;
     }
     private static Sprite RoundedSprite()

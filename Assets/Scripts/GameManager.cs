@@ -88,6 +88,7 @@ public sealed class GameManager : MonoBehaviour
         }
 
         isGameOver = true;
+        GameAudioController.SetRunMusic(false);
         SnapshotRun();
         LastEndReason = reason;
         LastEndTitle = "GAME OVER";
@@ -117,12 +118,6 @@ public sealed class GameManager : MonoBehaviour
     {
         // A restart, early result or revive must never open a stale offer.
         if (!IsContinuePending) return;
-        if (!BalloonDogContinuePrompt.HasRewardedAdProvider)
-        {
-            ExpireContinueOffer();
-            return;
-        }
-
         continuePrompt ??= GetComponent<BalloonDogContinuePrompt>();
         if (continuePrompt == null) continuePrompt = gameObject.AddComponent<BalloonDogContinuePrompt>();
         continuePrompt.Show(this);
@@ -153,6 +148,7 @@ public sealed class GameManager : MonoBehaviour
         isGameOver = false;
         if (continuePrompt != null) continuePrompt.Close();
         if (endPanel != null) endPanel.SetActive(false);
+        GameAudioController.SetRunMusic(true);
         air.RestoreAfterContinue();
         runner.RestoreAfterContinue();
         runner.GetComponent<BalloonSizeController>()?.SnapToCurrentAir();
@@ -178,6 +174,7 @@ public sealed class GameManager : MonoBehaviour
     {
         if (runStarted) return;
         runStarted = true;
+        GameAudioController.SetRunMusic(true);
         missionScore = FindAnyObjectByType<ScoreController>();
         BalloonDogMissions.BeginRun();
     }

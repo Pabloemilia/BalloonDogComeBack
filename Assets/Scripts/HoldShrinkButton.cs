@@ -33,6 +33,12 @@ public sealed class HoldShrinkButton : MonoBehaviour, IPointerDownHandler
         MainMenuController.StyleShrinkButton(gameObject);
     }
 
+    internal void RefreshArtwork()
+    {
+        if (TryGetComponent(out Image background))
+            MainMenuController.ApplyShrinkArtwork(background);
+    }
+
     public void Configure(BalloonSizeController controller)
     {
         sizeController = controller;

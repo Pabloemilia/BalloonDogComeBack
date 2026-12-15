@@ -80,8 +80,6 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
     private GameObject gameplayOverlay;
     private GameObject marketSkinOffersPanel;
     private GameObject marketExtrasPanel;
-    private RectTransform noAdsOffer;
-    private RectTransform watchAdOffer;
     private GameObject coinPacksScreen;
     private GameObject gemPacksScreen;
 
@@ -107,6 +105,9 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
     private CanvasGroup toastGroup;
     private float toastTimer;
 
+    private Slider musicSlider;
+    private Slider effectsSlider;
+    private const string LastMusicKey = "BalloonDog.LastMusicVolume";
     private ToggleRowView musicToggle;
     private ToggleRowView soundToggle;
     private ToggleRowView vibrationToggle;
@@ -281,6 +282,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         while (resultAdCallbacks.TryDequeue(out System.Action ignoredAdCallback)) { }
         canvas = null;
         pauseCanvas = null;
+        marketTranslations.Clear();
         safeRoot = null;
         pauseSafeRoot = null;
         mainScreen = null;
@@ -462,6 +464,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         BuildSettingsScreen();
         BuildPrivacyScreen();
         BuildResultScreen();
+        RefreshResultTitleArtwork();
         BuildPauseScreen();
         BuildGameplayOverlay();
         BuildToast();
@@ -646,7 +649,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         CreateTopBar(marketScreen.transform, "Market",
             () => ShowSettingsScreen(SettingsReturnTarget.Main));
         CreateMarketFontText(marketScreen.transform, "MarketTitle", "MARKET",
-            new Vector2(0f, 825f), new Vector2(800f, 170f), 112f);
+            new Vector2(0f, 825f), new Vector2(750f, 170f), 112f);
         CreatePauseTitleAccents(marketScreen.transform, 825f);
 
         marketSkinsTabButton = CreateMarketArtworkButton(
@@ -716,7 +719,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             BalloonDogTitanFont.Apply(label);
     }
 
-    private static Button CreateMarketArtworkButton(
+    private Button CreateMarketArtworkButton(
         Transform parent, string name, string label, Vector2 position,
         Vector2 size, UnityAction action, float fontSize)
     {
@@ -744,16 +747,17 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         return button;
     }
 
-    private static Text CreateMarketFontText(
+    private Text CreateMarketFontText(
         Transform parent, string name, string content, Vector2 position,
         Vector2 size, float fontSize)
     {
         RectTransform rect = CreateRect(name, parent);
         SetRect(rect, position, size);
         Text label = rect.gameObject.AddComponent<Text>();
+        marketTranslations[label] = content;
         label.font = Resources.Load<Font>("Fonts/TitanOne/TitanOne-Regular");
-        label.text = content;
-        label.fontSize = Mathf.RoundToInt(fontSize);
+        label.resizeTextMaxSize = Mathf.RoundToInt(fontSize);
+        SetMarketText(label, content);
         label.alignment = TextAnchor.MiddleCenter;
         label.color = Color.white;
         label.raycastTarget = false;
@@ -924,14 +928,14 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             new Vector2(270f, 280f),
             "Card_Gems",
             "Icon_Gems");
-        noAdsOffer = CreateStoreOfferCard(
+        CreateStoreOfferCard(
             parent,
             "NoAdsOffer",
             "NO ADS",
             new Vector2(-270f, -280f),
             "Card_AdsOff",
             "Icon_AdsOff");
-        watchAdOffer = CreateStoreOfferCard(
+        CreateStoreOfferCard(
             parent,
             "WatchAdOffer",
             "WATCH AD",
@@ -940,7 +944,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             "Icon_WatchAdGems");
     }
 
-    private RectTransform CreateStoreOfferCard(
+    private void CreateStoreOfferCard(
         Transform parent,
         string objectName,
         string title,
@@ -994,7 +998,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             cardButton.onClick.AddListener(WatchAdForGems);
         else
             cardButton.onClick.AddListener(
-                () => ShowToast(title + " PURCHASE COMING SOON"));
+                () => ShowToast(BalloonDogLanguage.Translate(title) + " · " + BalloonDogLanguage.Translate("PURCHASE COMING SOON")));
 
         string price = cardResource == "Card_AdsOff" ? "$1.99" : null;
         bool hasPrice = price != null;
@@ -1041,7 +1045,6 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
                 new Vector2(0f, -3f));
         }
         ((BalloonDogStoreCardButton)cardButton).Configure(pressContent);
-        return card;
     }
 
     private GameObject BuildCurrencyPacksScreen(bool gems)
@@ -1077,7 +1080,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
                 quantity.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("tr-TR")),
                 quantityCentres[i], new Vector2(i == 4 ? 495f : 440f, 125f), 98f);
             CreateCurrencyArtworkButton(layout, currency + "Pack" + (i + 1), priceFaces[i], prices[i], 70f,
-                () => ShowToast(quantity + " " + currency + " - PURCHASE COMING SOON"));
+                () => ShowToast(quantity + " " + BalloonDogLanguage.Translate(currency) + " - " + BalloonDogLanguage.Translate("PURCHASE COMING SOON")));
         }
         CreateMarketArtworkButton(layout, "BackToExtras", "BACK",
             new Vector2(0f, -870f), new Vector2(530f, 150f), ReturnFromCurrencyPacks, 61f);
@@ -1095,7 +1098,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             fontSize, Color.white, TextAlignmentOptions.Center);
         label.enableAutoSizing = true;
         label.fontSizeMax = fontSize;
-        label.fontSizeMin = fontSize * .70f;
+        label.fontSizeMin = fontSize * .45f;
         label.enableWordWrapping = false;
         label.outlineColor = new Color(.015f, .045f, .20f, 1f);
         label.outlineWidth = .22f;
@@ -1291,12 +1294,6 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
 
         marketSkinOffersPanel.SetActive(showSkins);
         marketExtrasPanel.SetActive(!showSkins);
-        if (!showSkins)
-        {
-            bool hasRewardedAds = BalloonDogContinuePrompt.HasRewardedAdProvider;
-            watchAdOffer.gameObject.SetActive(hasRewardedAds);
-            noAdsOffer.anchoredPosition = new Vector2(hasRewardedAds ? -270f : 0f, -280f);
-        }
 
         // Keep the dark shelf behind the skins grid, but let Extras cards
         // float directly over the market background.
@@ -1353,7 +1350,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             new Vector2(465f, 885f), new Vector2(95f, 95f), MenuBlue,
             Color.white, () => ShowSettingsScreen(SettingsReturnTarget.Main), 40f);
         CreatePauseText(content, "CollectionTitle", "COLLECTION",
-            new Vector2(0f, 780f), new Vector2(850f, 140f), 96f,
+            new Vector2(0f, 780f), new Vector2(750f, 140f), 96f,
             Color.white, TextAlignmentOptions.Center);
         CreatePauseTitleAccents(content, 780f);
         CreatePauseText(content, "CollectionSubtitle", "YOUR COLLECTION",
@@ -1387,6 +1384,8 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         TMP_Text homeLabel = homeNav.GetComponentInChildren<TMP_Text>(true);
         // Center the icon and HOME together within the enlarged button.
         SetRect(homeLabel.rectTransform, new Vector2(32f, 5f), new Vector2(230f, 125f));
+        homeLabel.fontSizeMin = 18f;
+        marketLabel.fontSizeMin = 22f;
         SetCollectionPage(0);
     }
 
@@ -1455,7 +1454,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             background.preserveAspect = false;
             RectTransform card = background.rectTransform;
             RectTransform previewRect = CreateRect("SkinPreview", card);
-            SetRect(previewRect, new Vector2(0f, 101f), new Vector2(320f, 190f));
+            SetRect(previewRect, new Vector2(0f, 94f), new Vector2(284f, 169f));
             RawImage preview = previewRect.gameObject.AddComponent<RawImage>();
             preview.raycastTarget = false;
             preview.color = Color.clear;
@@ -1463,9 +1462,14 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             CreatePauseText(card, "SkinRarity", skin.Rarity.ToString().ToUpperInvariant(),
                 new Vector2(0f, -9f), new Vector2(380f, 24f), 20f,
                 GetRarityLabelColor(skin.Rarity), TextAlignmentOptions.Center);
-            CreatePauseText(card, "SkinName", skin.DisplayName,
+            TMP_Text skinName = CreatePauseText(card, "SkinName", skin.DisplayName,
                 new Vector2(0f, -40f), new Vector2(380f, 40f), 31f,
                 Color.white, TextAlignmentOptions.Center);
+            skinName.enableWordWrapping = false;
+            skinName.enableAutoSizing = true;
+            skinName.fontSizeMin = 16f;
+            skinName.fontSizeMax = 31f;
+            skinName.rectTransform.sizeDelta = new Vector2(344f, 44f);
             TMP_Text status = CreatePauseText(card, "SkinStatus", string.Empty,
                 new Vector2(0f, -88f), new Vector2(380f, 32f), 23f,
                 MenuGreen, TextAlignmentOptions.Center);
@@ -1507,16 +1511,18 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         marker.gameObject.SetActive(false);
 
         TMP_Text title = CreatePauseText(content, "SettingsTitle", "SETTINGS",
-            new Vector2(0f, 680f), new Vector2(900f, 150f), 112f,
+            new Vector2(0f, 755f), new Vector2(750f, 150f), 112f,
             Color.white, TextAlignmentOptions.Center);
         AddTextShadow(title, new Color(0.01f, 0.16f, 0.46f, 0.4f), new Vector2(0f, -5f));
-        CreatePauseTitleAccents(content, 680f);
-        musicToggle = CreateToggleRow(content, "MUSIC", new Vector2(0f, 400f), ToggleMusic);
-        soundToggle = CreateToggleRow(content, "SFX", new Vector2(0f, 180f), ToggleSound);
-        vibrationToggle = CreateToggleRow(content, "VIBRATION", new Vector2(0f, -40f), ToggleVibration);
+        CreatePauseTitleAccents(content, 755f);
+        musicToggle = CreateToggleRow(content, "MUSIC", new Vector2(0f, 500f), ToggleMusic);
+        soundToggle = CreateToggleRow(content, "SFX", new Vector2(0f, 300f), ToggleSound);
+        vibrationToggle = CreateToggleRow(content, "VIBRATION", new Vector2(0f, 100f), ToggleVibration);
+
+        BuildLanguagePicker(content);
 
         RectTransform save = CreateRect("SettingsSaveData", content);
-        SetRect(save, new Vector2(0f, -260f), new Vector2(900f, 160f));
+        SetRect(save, new Vector2(0f, -300f), new Vector2(900f, 160f));
         Image panel = save.gameObject.AddComponent<Image>();
         panel.sprite = GetRoundedSprite();
         panel.type = Image.Type.Sliced;
@@ -1528,11 +1534,11 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
 
         CreatePauseActionButton(content, "SettingsPrivacyButton", "PRIVACY NOTICE",
             "SettingsUI/shield-lock-outline", "SettingsUI/Blue",
-            new Vector2(0f, -460f), new Vector2(900f, 160f), Cyan, MenuBlue,
+            new Vector2(0f, -500f), new Vector2(900f, 160f), Cyan, MenuBlue,
             ShowPrivacyScreen, 44f, 85f);
         CreatePauseActionButton(content, "SettingsClose", "DONE",
             "SettingsUI/check-bold", "SettingsUI/Mint",
-            new Vector2(0f, -680f), new Vector2(900f, 190f), MenuGreen, Cyan,
+            new Vector2(0f, -710f), new Vector2(900f, 190f), MenuGreen, Cyan,
             CloseSettings, 55f, 90f);
     }
 
@@ -1647,9 +1653,12 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             new Vector2(0f, 820f), new Vector2(750f, 135f), 100f,
             Color.white, TextAlignmentOptions.Center);
         AddTextShadow(title, new Color(0.02f, 0.22f, 0.57f, 0.55f), new Vector2(0f, -6f));
-        CreatePauseActionButton(content, "PrivacyTopButton", "X", null, "SettingsUI/Blue",
+        Button privacyClose = CreatePauseActionButton(content, "PrivacyTopButton", "X", null, "SettingsUI/Blue",
             new Vector2(445f, 825f), new Vector2(115f, 115f), MenuBlue, Cyan,
             ShowSettingsFromPrivacy, 56f, 0f);
+        TMP_Text closeLabel = privacyClose.GetComponentInChildren<TMP_Text>(true);
+        closeLabel.rectTransform.sizeDelta = new Vector2(90, 90);
+        closeLabel.margin = Vector4.zero;
 
         RectTransform card = CreateCard(content, "PrivacyCard",
             new Vector2(0f, -90f), new Vector2(920f, 1580f),
@@ -1706,7 +1715,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             36f, Color.white, TextAlignmentOptions.TopLeft);
         text.enableWordWrapping = true;
         text.enableAutoSizing = true;
-        text.fontSizeMin = 34f;
+        text.fontSizeMin = 23f;
         text.fontSizeMax = 36f;
         text.lineSpacing = 8f;
         text.overflowMode = TextOverflowModes.Overflow;
@@ -1747,7 +1756,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         content.gameObject.AddComponent<BalloonDogResultLayoutFit>();
         resultTitleArtwork = CreateResourceImage(
             content, "GameOverTitleArtwork", "GameOver/Title",
-            new Vector2(0f, 785f), new Vector2(840f, 420f));
+            new Vector2(0f, 870f), new Vector2(840f, 420f));
         // Kept for the existing result-state wiring, but intentionally hidden
         // because the supplied reference contains no separate reason line.
         resultReasonText = CreatePauseText(
@@ -1765,7 +1774,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             content,
             "ResultScoreCard",
             "•  SCORE  •",
-            new Vector2(0f, 330f),
+            new Vector2(0f, 426f),
             "PauseMenu/Icons/Crown",
             false,
             new Color(0.77f, 0.97f, 1f, 1f),
@@ -1774,7 +1783,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             content,
             "ResultTokenCard",
             "•  COINS  •",
-            new Vector2(0f, -80f),
+            new Vector2(0f, 34f),
             "MarketUI/Extras/Icon_Coins",
             true,
             new Color(0.32f, 0.84f, 1f, 1f),
@@ -1783,7 +1792,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             content,
             "ResultBestCard",
             "•  BEST  •",
-            new Vector2(0f, -475f),
+            new Vector2(0f, -352f),
             "PauseMenu/Icons/Crown",
             false,
             new Color(0.77f, 0.97f, 1f, 1f),
@@ -1791,26 +1800,25 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
 
         CreateResultBonusButton(
             content,
-            new Vector2(0f, -805f));
+            new Vector2(0f, -682f));
 
         resultMenuSlot = CreateRect("ResultMenuSlot", content);
-        SetRect(resultMenuSlot, new Vector2(0f, -1110f), new Vector2(580f, 76f));
-        Button noThanks = CreateButton(
-            resultMenuSlot,
-            "ModernResultMenuButton",
-            "NO THANKS",
-            Vector2.zero,
-            new Vector2(580f, 76f),
-            new Color(1f, 1f, 1f, 0.001f),
-            new Color(0.81f, 1f, 0.96f, 1f),
-            ReturnFromResult,
-            42f);
-        RemoveButtonShadow(noThanks);
-        resultMenuLabel = noThanks.GetComponentInChildren<TMP_Text>(true);
-        BalloonDogTitanFont.Apply(resultMenuLabel);
-        AddTextShadow(resultMenuLabel,
-            new Color(0.02f, 0.30f, 0.37f, 0.78f), new Vector2(0f, -3f));
-        AttachResultPressFeedback(noThanks);
+        SetRect(resultMenuSlot, new Vector2(0f, -1022f), new Vector2(1030f, 170f));
+        Button home = CreatePauseActionButton(resultMenuSlot, "ModernResultMenuButton", "MAIN MENU",
+            null, "SettingsUI/Blue", new Vector2(-255f, 0f), new Vector2(480f, 166f),
+            Cyan, MenuBlue, ReturnFromResult, 48f, 0f);
+        resultMenuLabel = home.GetComponentInChildren<TMP_Text>(true);
+        CreatePauseActionButton(resultMenuSlot, "ResultPlayAgain", "PLAY AGAIN",
+            null, "SettingsUI/Mint", new Vector2(248f, 0f), new Vector2(490f, 166f),
+            MenuGreen, Cyan, ReplayFromResult, 48f, 0f);
+    }
+
+    private void ReplayFromResult()
+    {
+        if (resultBonusPending || gameManager == null || !gameManager.IsResultFinalized || !BeginPauseExit()) return;
+        resultAdGeneration++;
+        PreparePauseSceneTransition();
+        gameManager.RestartGame();
     }
 
     private static Sprite CreateResultBackgroundSprite()
@@ -2241,12 +2249,12 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             "PauseTitle",
             "PAUSED",
             new Vector2(0f, 600f),
-            new Vector2(840f, 185f),
+            new Vector2(750f, 185f),
             124f,
             Color.white,
             TextAlignmentOptions.Center);
         title.enableAutoSizing = true;
-        title.fontSizeMin = 86f;
+        title.fontSizeMin = 50f;
         title.fontSizeMax = 124f;
         title.overflowMode = TextOverflowModes.Overflow;
         AddTextShadow(
@@ -2292,7 +2300,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             stats, new Vector2(-320f, -40f));
 
         CreatePauseText(
-            stats, "TokenLabel", "TOKENS",
+            stats, "TokenLabel", "COINS",
             new Vector2(205f, 60f),
             new Vector2(280f, 52f),
             37f,
@@ -2524,7 +2532,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
                     ? new Vector2(size.x - 230f, size.y - 26f)
                     : new Vector2(size.x - 100f, size.y - 26f));
             text.enableAutoSizing = true;
-            text.fontSizeMin = Mathf.Max(24f, fontSize * 0.68f);
+            text.fontSizeMin = fontSize * .45f;
             text.fontSizeMax = fontSize;
             text.overflowMode = TextOverflowModes.Overflow;
             text.margin = new Vector4(12f, 5f, 12f, 8f);
@@ -3051,6 +3059,57 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         return button;
     }
 
+    private Slider CreateVolumeSlider(Transform parent, bool music)
+    {
+        RectTransform root = CreateRect(music ? "MusicVolume" : "EffectsVolume", parent);
+        SetRect(root, new Vector2(85f, 0f), new Vector2(324f, 128f));
+        root.gameObject.AddComponent<Image>().color = Color.clear;
+        Slider slider = root.gameObject.AddComponent<Slider>();
+        slider.navigation = new Navigation { mode = Navigation.Mode.None };
+        slider.transition = Selectable.Transition.None;
+        slider.wholeNumbers = true;
+        slider.maxValue = 100f;
+        Image track = CreateImage(root, "Track", Vector2.zero, new Vector2(266f, 26f),
+            new Color(.02f,.22f,.43f,.8f), false);
+        track.sprite = GetRoundedSprite();
+        track.type = Image.Type.Sliced;
+        Image fill = CreateImage(track.transform, "Level", Vector2.zero, Vector2.zero,
+            new Color(1f,.93f,.28f), false);
+        Stretch(fill.rectTransform);
+        fill.sprite = GetRoundedSprite();
+        fill.type = Image.Type.Sliced;
+        slider.fillRect = fill.rectTransform;
+        Image handle = CreateImage(track.transform, "Knob", Vector2.zero, new Vector2(56f,30f),Color.white,true);
+        handle.sprite = GetCircleSprite();
+        slider.handleRect = handle.rectTransform;
+        slider.targetGraphic = handle;
+        // Keep slider releases from also clicking the parent mute button.
+        var events = root.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();
+        var released = new UnityEngine.EventSystems.EventTrigger.Entry
+        {
+            eventID = UnityEngine.EventSystems.EventTriggerType.PointerUp
+        };
+        released.callback.AddListener(_ => PlayerPrefs.Save());
+        events.triggers.Add(released);
+        slider.onValueChanged.AddListener(percent =>
+        {
+            float level = percent / 100f;
+            if (music)
+            {
+                PlayerPrefs.SetFloat(MasterVolumeKey, level);
+                if (level > 0f) PlayerPrefs.SetFloat(LastMusicKey, level);
+            }
+            else
+            {
+                if (level > 0f) PlayerPrefs.SetFloat(GameAudioController.EffectsVolumeKey, level);
+                if (IsSoundEnabled() != (level > 0f)) ToggleSound();
+            }
+            ApplySavedAudioSettings();
+            RefreshSettingsViews();
+        });
+        return slider;
+    }
+
     private ToggleRowView CreateToggleRow(
         Transform parent, string label, Vector2 position, UnityAction action)
     {
@@ -3065,13 +3124,23 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             new Vector2(-40f, 0f), new Vector2(450f, 115f), 48f,
             Color.white, TextAlignmentOptions.Left);
         caption.enableAutoSizing = true;
-        caption.fontSizeMin = 36f;
+        caption.fontSizeMin = 28f;
         caption.fontSizeMax = 48f;
         // ON/OFF is part of the main row; there is no nested state button.
         TMP_Text stateLabel = CreatePauseText(
             row.transform, label + "State", "OFF",
             new Vector2(310f, 0f), new Vector2(210f, 105f),
             38f, Color.white, TextAlignmentOptions.Center);
+        if (label == "MUSIC" || label == "SFX")
+        {
+            SetRect(caption.rectTransform, new Vector2(-181f, 0f), new Vector2(166f, 100f));
+            SetRect(stateLabel.rectTransform, new Vector2(325f, 0f), new Vector2(142f, 100f));
+            stateLabel.enableAutoSizing = true;
+            stateLabel.fontSizeMin = 21f;
+            stateLabel.fontSizeMax = 37f;
+            if (label == "MUSIC") musicSlider = CreateVolumeSlider(row.transform, true);
+            else effectsSlider = CreateVolumeSlider(row.transform, false);
+        }
         Image rowBackground = row.GetComponent<Image>();
         return new ToggleRowView
         {
@@ -3280,6 +3349,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         HideAllScreens();
         gameplayOverlay.SetActive(false);
         mainScreen.SetActive(true);
+        FindAnyObjectByType<BalloonDogBalloonThemeRuntime>()?.RefreshMainMenu();
         DisableLegacyPanels();
         RefreshPersistentViews();
     }
@@ -3307,6 +3377,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         settingsReturnTarget = returnTarget;
         Time.timeScale = 0f;
         EnsureCurrentSettingsScreen();
+        ShowLanguages(false);
         HideAllScreens();
         gameplayOverlay.SetActive(false);
         settingsScreen.SetActive(true);
@@ -3337,6 +3408,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
 
     private void CloseSettings()
     {
+        PlayerPrefs.Save();
         if (settingsReturnTarget == SettingsReturnTarget.Pause)
         {
             HideAllScreens();
@@ -3439,11 +3511,11 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         resultScoreText.text = gameManager.LastScore.ToString("N0");
         resultBestText.text = GameManager.BestScore.ToString("N0");
         RefreshResultRewardValues();
-        bool showBonus = BalloonDogContinuePrompt.HasRewardedAdProvider && lastRunReward > 0;
+        bool showBonus = lastRunReward > 0;
         resultBonusButton.gameObject.SetActive(showBonus);
         resultBonusHint.gameObject.SetActive(showBonus);
-        resultMenuLabel.text = showBonus ? "NO THANKS" : "MAIN MENU";
-        resultMenuSlot.anchoredPosition = new Vector2(0f, showBonus ? -1110f : -865f);
+        resultMenuLabel.text = "MAIN MENU";
+        resultMenuSlot.anchoredPosition = new Vector2(0f, showBonus ? -1022f : -730f);
 
         HideAllScreens();
         gameplayOverlay.SetActive(false);
@@ -3529,7 +3601,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
 
         if (BalloonDogEconomy.Coins < WheelTokenCost)
         {
-            ShowToast("NOT ENOUGH TOKENS");
+            ShowToast("NOT ENOUGH COINS");
             return;
         }
 
@@ -3589,7 +3661,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             BalloonDogEconomy.TryUnlockNextSkin(quotedCost, out BalloonDogSkinDefinition unlocked))
         {
             BalloonDogSkinSystem.ApplySelectedSkin();
-            ShowToast(unlocked.DisplayName + " UNLOCKED + EQUIPPED");
+            ShowToast(BalloonDogLanguage.Translate(unlocked.DisplayName) + " · " + BalloonDogLanguage.Translate("UNLOCKED + EQUIPPED"));
         }
         else
         {
@@ -3610,7 +3682,9 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
 
     private void ToggleMusic()
     {
-        float volume = IsMusicEnabled() ? 0f : 0.85f;
+        float current = PlayerPrefs.GetFloat(MasterVolumeKey, .85f);
+        if (current > 0f) PlayerPrefs.SetFloat(LastMusicKey, current);
+        float volume = IsMusicEnabled() ? 0f : PlayerPrefs.GetFloat(LastMusicKey, .85f);
         PlayerPrefs.SetFloat(MasterVolumeKey, volume);
         PlayerPrefs.Save();
         ApplySavedAudioSettings();
@@ -3735,8 +3809,8 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         if (!wheelSpinning)
         {
             wheelNextText.text = canOpen
-                ? "ONE OPENING  •  " + WheelTokenCost + " COINS"
-                : "NEED " + WheelTokenCost + " COINS";
+                ? BalloonDogLanguage.Translate("ONE OPENING") + "  •  " + WheelTokenCost + " " + BalloonDogLanguage.Translate("COINS")
+                : BalloonDogLanguage.Format("NEED {0} COINS", WheelTokenCost);
         }
         wheelNextText.color = canOpen
             ? new Color(0.76f, 0.94f, 1f, 1f)
@@ -3781,7 +3855,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         {
             view.Status.text = coins >= view.Skin.Price ? "AVAILABLE" : "KEEP RUNNING";
             view.Status.color = coins >= view.Skin.Price ? MenuCream : Muted;
-            view.ActionLabel.text = view.Skin.Price + " TOKENS";
+            view.ActionLabel.text = view.Skin.Price + " " + BalloonDogLanguage.Translate("COINS");
             buttonImage.color = coins >= view.Skin.Price ? MenuGreen : MenuBlueDark;
             view.ActionButton.interactable = true;
         }
@@ -3793,11 +3867,17 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             buttonImage.color = MenuBlueDark;
             view.ActionButton.interactable = true;
         }
-        if (!view.MarketMode) buttonImage.color = Color.white;
+        if (!view.MarketMode)
+        {
+            buttonImage.color = Color.white;
+            if (view.Card != null) view.Card.localScale = Vector3.one * (equipped ? .96f : 1f);
+        }
     }
 
     private void RefreshSettingsViews()
     {
+        musicSlider?.SetValueWithoutNotify(100f * PlayerPrefs.GetFloat(MasterVolumeKey, .85f));
+        effectsSlider?.SetValueWithoutNotify(IsSoundEnabled() ? 100f * PlayerPrefs.GetFloat(GameAudioController.EffectsVolumeKey, 1f) : 0f);
         if (musicToggle != null)
         {
             SetToggleVisual(musicToggle, IsMusicEnabled());
@@ -4044,6 +4124,8 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         label.alignment = alignment;
         label.enableWordWrapping = false;
         label.overflowMode = TextOverflowModes.Ellipsis;
+        if (BalloonDogLanguage.HasTranslation(text) || name is "SkinStatus" or "ToastText" or "PermanentHint" or "Caption")
+            FitLanguageText(label);
         label.raycastTarget = false;
         return label;
     }

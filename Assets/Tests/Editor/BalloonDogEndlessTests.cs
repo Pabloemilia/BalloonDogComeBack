@@ -11,90 +11,73 @@ public sealed class BalloonDogEndlessTests
     private static Type Runtime(string name) => Type.GetType(name+", Assembly-CSharp", true);
 
     [Test]
-    public void ObstaclePalettesWaitForSpeedThenCycleInOrderWithoutUsingTutorialTime()
+    public void PaletteChangesAtFixedRoadBoundariesAndCyclesAfterFourStages()
     {
-        var player = new GameObject("PaletteSpeedPlayer");
-        var host = new GameObject("PaletteSpeedTest");
+        var host = new GameObject("PaletteRoadTest");
         try
         {
-            Component runner = player.AddComponent(Runtime("PlayerRunner"));
-            Component endless = host.AddComponent(Runtime("BalloonDogEndlessRunner"));
-            Type type = endless.GetType();
+            Component course = host.AddComponent(Runtime("BalloonDogEndlessRunner"));
+            Type type = course.GetType();
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
-            type.GetField("runner", flags).SetValue(endless, runner);
-            MethodInfo advance = type.GetMethod("AdvancePalette", flags);
-            MethodInfo speed = runner.GetType().GetMethod("ConfigureForwardSpeed");
-            PropertyInfo palette = type.GetProperty("CurrentPalette");
-            speed.Invoke(runner, new object[] { 9.99f });
-            advance.Invoke(endless, new object[] { 200f });
-            Assert.That(palette.GetValue(endless), Is.EqualTo(1));
-            speed.Invoke(runner, new object[] { 10f });
-            type.GetField("tutorial", flags).SetValue(endless, true);
-            advance.Invoke(endless, new object[] { 200f });
-            Assert.That(palette.GetValue(endless), Is.EqualTo(1));
-            type.GetField("tutorial", flags).SetValue(endless, false);
-            advance.Invoke(endless, new object[] { 19f });
-            Assert.That(palette.GetValue(endless), Is.EqualTo(1));
-            advance.Invoke(endless, new object[] { 1f });
-            Assert.That(palette.GetValue(endless), Is.EqualTo(2));
-            advance.Invoke(endless, new object[] { 20f });
-            Assert.That(palette.GetValue(endless), Is.EqualTo(3));
-            advance.Invoke(endless, new object[] { 20f });
-            Assert.That(palette.GetValue(endless), Is.EqualTo(4));
-            advance.Invoke(endless, new object[] { 20f });
-            Assert.That(palette.GetValue(endless), Is.EqualTo(1));
+            MethodInfo paletteAt = type.GetMethod("PaletteAt", flags);
+            int Palette(double distance) => (int)paletteAt.Invoke(course, new object[] { distance });
+            Assert.That(Palette(0), Is.EqualTo(1));
+            int last = 1;
+            var changes = new System.Collections.Generic.List<int>();
+            for (int chunk = 1; chunk < 45; chunk++)
+            {
+                double position = chunk * 56d;
+                int palette = Palette(position);
+                if (palette != last)
+                {
+                    changes.Add(palette);
+                    last = palette;
+                }
+            }
+            Assert.That(changes.GetRange(0, 4), Is.EqualTo(new[] { 2, 3, 4, 1 }));
+            type.GetField("origin", flags).SetValue(course, 896d);
+            Assert.That(Palette(672), Is.EqualTo(2));
+            type.GetField("tutorial", flags).SetValue(course, true);
+            Assert.That(Palette(672), Is.EqualTo(1));
+            type.GetField("tutorial", flags).SetValue(course, false);
+            type.GetField("paletteStartDistance", flags).SetValue(course, 56d);
+            Assert.That(Palette(728), Is.EqualTo(2));
         }
-        finally { UnityEngine.Object.DestroyImmediate(host); UnityEngine.Object.DestroyImmediate(player); }
+        finally { UnityEngine.Object.DestroyImmediate(host); }
     }
 
     [Test]
-    public void PaletteSwitchUpdatesActiveAndPooledTrapsWithoutResettingAnimationOrConsumedHits()
+    public void AssigningANewSectionsPaletteDoesNotRecolorAnExistingTrap()
     {
-        var player = new GameObject("PalettePoolPlayer");
         var host = new GameObject("PalettePoolTest");
         try
         {
-            Component runner = player.AddComponent(Runtime("PlayerRunner"));
-            runner.GetType().GetMethod("ConfigureForwardSpeed").Invoke(runner, new object[] { 10f });
-            Component endless = host.AddComponent(Runtime("BalloonDogEndlessRunner"));
-            Type type = endless.GetType();
+            Component course = host.AddComponent(Runtime("BalloonDogEndlessRunner"));
+            Type type = course.GetType();
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
-            type.GetField("runner", flags).SetValue(endless, runner);
-            type.GetField("random", flags).SetValue(endless, new System.Random(7));
+            type.GetField("random", flags).SetValue(course, new System.Random(7));
             MethodInfo create = type.GetMethod("CreateTrap", flags);
-            MethodInfo advance = type.GetMethod("AdvancePalette", flags);
-            var traps = new System.Collections.Generic.List<Component>();
+            MethodInfo apply = type.GetMethod("ApplyTrapPalette", flags);
             foreach (int id in new[] { 1, 3, 25 })
-                foreach (int variant in new[] { 1, 4 })
-                {
-                    var trap = (Component)create.Invoke(endless, new object[] { host.transform, id, variant });
-                    trap.GetType().GetField("consumed", flags).SetValue(trap, true);
-                    trap.gameObject.SetActive(variant == 1);
-                    traps.Add(trap);
-                }
-            foreach (int expected in new[] { 2, 3, 4, 1 })
             {
-                var times = new System.Collections.Generic.Dictionary<Animator, float>();
-                foreach (var trap in traps)
-                    foreach (var animator in trap.GetComponentsInChildren<Animator>())
-                        times[animator] = animator.GetCurrentAnimatorStateInfo(0).normalizedTime;
-                advance.Invoke(endless, new object[] { 20f });
-                foreach (var trap in traps)
-                {
-                    string[] name = trap.name.Split('_');
-                    int id = int.Parse(name[1]);
-                    Assert.That(trap.gameObject.activeSelf, Is.EqualTo(name[2] == "V1"));
-                    Assert.That(trap.GetType().GetField("consumed", flags).GetValue(trap), Is.True);
-                    GameObject source = Resources.Load<GameObject>("Endless/Trap" + id + (expected == 1 ? "" : "V" + expected));
-                    var sourceParts = source.GetComponentsInChildren<MeshFilter>(true);
-                    foreach (var mesh in trap.GetComponentsInChildren<MeshFilter>(true))
-                        Assert.That(mesh.sharedMesh, Is.SameAs(Array.Find(sourceParts, p => p.name == mesh.name).sharedMesh));
-                }
-                foreach (var time in times)
-                    Assert.That(time.Key.GetCurrentAnimatorStateInfo(0).normalizedTime, Is.EqualTo(time.Value).Within(.0001f));
+                var current = (Component)create.Invoke(course, new object[] { host.transform, id, 1 });
+                var upcoming = (Component)create.Invoke(course, new object[] { host.transform, id, 1 });
+                apply.Invoke(course, new object[] { upcoming, 2 });
+                AssertMatches(current, "Endless/Trap" + id);
+                AssertMatches(upcoming, "Endless/Trap" + id + "V2");
+                apply.Invoke(course, new object[] { upcoming, 3 });
+                AssertMatches(current, "Endless/Trap" + id);
+                AssertMatches(upcoming, "Endless/Trap" + id + "V3");
             }
         }
-        finally { UnityEngine.Object.DestroyImmediate(host); UnityEngine.Object.DestroyImmediate(player); }
+        finally { UnityEngine.Object.DestroyImmediate(host); }
+
+        static void AssertMatches(Component trap, string resourcePath)
+        {
+            var parts = Resources.Load<GameObject>(resourcePath).GetComponentsInChildren<MeshFilter>(true);
+            foreach (var mesh in trap.GetComponentsInChildren<MeshFilter>(true))
+                Assert.That(mesh.sharedMesh, Is.SameAs(Array.Find(parts, part => part.name == mesh.name).sharedMesh));
+        }
     }
 
     [Test]

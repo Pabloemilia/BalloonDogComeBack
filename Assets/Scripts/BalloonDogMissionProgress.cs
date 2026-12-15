@@ -156,7 +156,8 @@ public sealed class BalloonDogMissionProgress
             case 6: return Daily.BestBalloons; case 7: return Daily.Skins.Count; default: return Daily.Cases;
         }
     }
-    public string DailyTitle(int slot, int scale) => string.Format(CultureInfo.InvariantCulture, DailyFormats[DailyIds[slot]], DailyTarget(slot, scale).ToString("N0", CultureInfo.InvariantCulture));
+    public string DailyTitle(int slot, int scale) =>
+        BalloonDogLanguage.Format(DailyFormats[DailyIds[slot]], DailyTarget(slot, scale).ToString("N0"));
     public int DailyReward(int slot, int scale) => new[] {30,60,100}[slot] * scale;
     public bool CanClaimDaily(int slot, int scale) => slot >= 0 && slot < 3 && !DailyClaimed[slot] && DailyValue(slot) >= DailyTarget(slot, scale);
     public int ClaimDaily(int slot, int scale)
@@ -203,7 +204,7 @@ public sealed class BalloonDogMissionProgress
     {
         int target = NormalTarget(id,scale);
         if (id == 4) target /= 60;
-        return string.Format(CultureInfo.InvariantCulture, NormalFormats[id], target.ToString("N0", CultureInfo.InvariantCulture));
+        return BalloonDogLanguage.Format(NormalFormats[id], target.ToString("N0"));
     }
     public bool CanClaimNormal(int id, int ownedSkins, int scale) => id >= 0 && id < 12 && !Finished(id) && NormalValue(id,ownedSkins) >= NormalTarget(id,scale);
     public int NormalCoinReward(int id, int scale) => Stages[id] == 4 || Finished(id) ? 0 : Math.Min(300, (Stages[id]+1)*50)*scale;

@@ -5,6 +5,9 @@ Shader "BalloonDog/ContinuePress"
         [PerRendererData] _MainTex ("Sprite Texture", 2D) = "white" {}
         _Color ("Tint", Color) = (1,1,1,1)
         _Press ("Press", Range(0,1)) = 0
+        _ArtworkSize ("Artwork Size", Vector) = (1536,1024,0,0)
+        _ButtonFace ("Button Center and Size", Vector) = (769,680,1034,200)
+        _CornerRadius ("Button Corner Radius", Float) = 58
         _StencilComp ("Stencil Comparison", Float) = 8
         _Stencil ("Stencil ID", Float) = 0
         _StencilOp ("Stencil Operation", Float) = 0
@@ -44,6 +47,9 @@ Shader "BalloonDog/ContinuePress"
             fixed4 _TextureSampleAdd;
             float4 _ClipRect;
             float _Press;
+            float4 _ArtworkSize;
+            float4 _ButtonFace;
+            float _CornerRadius;
             v2f vert(appdata v)
             {
                 v2f o;
@@ -57,19 +63,20 @@ Shader "BalloonDog/ContinuePress"
             }
             fixed4 frag(v2f i) : SV_Target
             {
-                // All coordinates refer to the unchanged 1536x1024 approved artwork.
-                float2 p = float2(i.uv.x * 1536.0, (1.0 - i.uv.y) * 1024.0);
-                float2 center = float2(769.0, 680.0);
-                float2 q = abs(p - center) - (float2(517.0, 100.0) - 58.0);
-                float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 58.0;
+                float2 p = float2(i.uv.x, 1.0 - i.uv.y) * _ArtworkSize.xy;
+                float2 center = _ButtonFace.xy;
+                float2 halfSize = _ButtonFace.zw * 0.5;
+                float radius = _CornerRadius;
+                float2 q = abs(p - center) - (halfSize - radius);
+                float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
                 // No tint outside the face; blend the edge inward to avoid hard seams.
-                float face = 1.0 - smoothstep(-7.0, 0.0, sd);
+                float face = 1.0 - smoothstep(-_ButtonFace.w * 0.035, 0.0, sd);
                 float press = saturate(_Press);
                 float2 source = p - center;
-                source.y -= 4.0 * press;
+                source.y -= _ButtonFace.w * 0.02 * press;
                 source /= float2(1.0 - .012 * press, 1.0 - .035 * press);
-                source += center;
-                float2 pressedUV = float2(source.x / 1536.0, 1.0 - source.y / 1024.0);
+                source = (source + center) / _ArtworkSize.xy;
+                float2 pressedUV = float2(source.x, 1.0 - source.y);
                 fixed4 normal = tex2D(_MainTex, i.uv) + _TextureSampleAdd;
                 fixed4 pressed = tex2D(_MainTex, pressedUV) + _TextureSampleAdd;
                 // Nine percent shading retains the bright green and white text.

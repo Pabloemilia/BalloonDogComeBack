@@ -761,7 +761,6 @@ public sealed class MainMenuController : MonoBehaviour
             shrinkButton.GetComponent<Image>() ??
             shrinkButton.AddComponent<Image>();
 
-        background.sprite = GetShrinkIconSprite();
         background.preserveAspect = true;
         background.material = null;
         background.type = Image.Type.Simple;
@@ -806,11 +805,18 @@ public sealed class MainMenuController : MonoBehaviour
         {
             effect.enabled = false;
         }
+        ApplyShrinkArtwork(background);
+    }
+
+    internal static void ApplyShrinkArtwork(Image background)
+    {
+        Sprite localized = BalloonDogLanguage.Instance.LoadArtwork("Tap");
+        background.sprite = localized ?? GetShrinkIconSprite();
         Outline contour = background.GetComponent<Outline>() ?? background.gameObject.AddComponent<Outline>();
         contour.effectColor = Color.black;
         contour.effectDistance = new Vector2(3f, -3f);
         contour.useGraphicAlpha = true;
-        contour.enabled = true;
+        contour.enabled = localized == null;
     }
 
     private static Sprite GetShrinkIconSprite()

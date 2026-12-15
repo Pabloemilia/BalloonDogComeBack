@@ -97,7 +97,7 @@ public sealed class BalloonDogFlameHazard : MonoBehaviour
             source != null && source.IsEmitting && GameAudioController.IsNearCamera(transform.position,23f);
         if (audible && jetAudio == null) jetAudio = GameAudioController.CreateFlameEmitter(gameObject);
         if (jetAudio == null) return;
-        jetAudio.volume = Mathf.MoveTowards(jetAudio.volume,audible ? .44f : 0f,Time.unscaledDeltaTime*4f);
+        jetAudio.volume = Mathf.MoveTowards(jetAudio.volume,audible ? .38f * GameAudioController.EffectsVolume : 0f,Time.unscaledDeltaTime*4f);
         if (audible && !jetAudio.isPlaying) jetAudio.Play();
         if (!audible && jetAudio.volume <= 0f && jetAudio.isPlaying) jetAudio.Stop();
     }

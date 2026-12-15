@@ -105,7 +105,7 @@ public sealed class BalloonDogCaseOpening : MonoBehaviour
         actionLabel = Label(face, "OPEN CASE", new Vector2(143f, 0f), new Vector2(435f, 105f), 49f);
         buttonRoot.gameObject.AddComponent<BalloonDogDirectPressButton>()
             .Configure(open, face, new Vector2(.09f, .49f), true);
-        status = Label(machine, "", new Vector2(0f, -633f), new Vector2(860f, 37f), 22f);
+        status = Label(machine, "", new Vector2(0f, -633f), new Vector2(860f, 40f), 30f);
 
         BuildRewardPanel();
         ShowIdle();
@@ -211,14 +211,26 @@ public sealed class BalloonDogCaseOpening : MonoBehaviour
         if (!built || status == null || open == null) return;
         priceLabel.text = (spinning ? openingCost : Cost).ToString("N0");
         bool showingReward = rewardPanel != null && rewardPanel.gameObject.activeSelf;
-        open.interactable = !spinning && !showingReward;
+        bool complete = BalloonDogEconomy.AllSkinsOwned && !spinning && !showingReward;
+        open.interactable = !complete && !spinning && !showingReward;
+        if (complete)
+        {
+            priceLabel.transform.parent.gameObject.SetActive(false);
+            actionLabel.rectTransform.anchoredPosition = Vector2.zero;
+            actionLabel.rectTransform.sizeDelta = new Vector2(775f, 105f);
+            actionLabel.text = "COLLECTION COMPLETE";
+            open.targetGraphic.canvasRenderer.SetAlpha(.54f);
+            status.text = "";
+            return;
+        }
+        open.targetGraphic.canvasRenderer.SetAlpha(1f);
+        actionLabel.rectTransform.sizeDelta = new Vector2(435f, 105f);
         priceLabel.transform.parent.gameObject.SetActive(true);
         actionLabel.rectTransform.anchoredPosition = new Vector2(143f, 0f);
         actionLabel.text = "OPEN CASE";
         if (spinning) return;
         if (!string.IsNullOrEmpty(resultMessage)) status.text = resultMessage;
-        else if (BalloonDogEconomy.AllSkinsOwned) status.text = "COLLECTION COMPLETE";
-        else if (BalloonDogEconomy.Coins < Cost) status.text = "NEED " + Cost + " COINS";
+        else if (BalloonDogEconomy.Coins < Cost) status.text = BalloonDogLanguage.Format("NEED {0} COINS", Cost);
         else status.text = "UNLOCK A NEW LOOK!";
     }
 
@@ -401,7 +413,7 @@ public sealed class BalloonDogCaseOpening : MonoBehaviour
         label.text = value;
         label.fontSize = fontSize;
         label.enableAutoSizing = true;
-        label.fontSizeMin = fontSize * .65f;
+        label.fontSizeMin = fontSize * .42f;
         label.fontSizeMax = fontSize;
         label.color = Color.white;
         label.alignment = TextAlignmentOptions.Center;

@@ -78,6 +78,7 @@ public static class BalloonDogTitanFont
             return;
         }
 
+        text.textPreprocessor ??= BalloonDogLanguage.Instance;
         TMP_FontAsset font = Get();
         if (font != null)
         {

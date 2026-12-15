@@ -228,7 +228,7 @@ public sealed class BalloonDogSceneFlow : MonoBehaviour
         artwork.alpha = 1f;
         illustration.enabled = illustration.texture != null;
         cover.alpha = 0f;
-        caption.text = "COULDN'T LOAD";
+        caption.text = BalloonDogLanguage.Translate("COULDN'T LOAD");
         retryButton.SetActive(true);
         if (FindAnyObjectByType<EventSystem>() == null)
             new GameObject("SceneFlowEventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
@@ -240,7 +240,7 @@ public sealed class BalloonDogSceneFlow : MonoBehaviour
         if (!failed) return;
         failed = false;
         retryButton.SetActive(false);
-        caption.text = "LOADING...";
+        caption.text = BalloonDogLanguage.Translate("LOADING...");
         LoadingProgress = 0f;
         SetProgress(0f);
         MainMenuController.StartImmediatelyOnNextSceneLoad = replay;
@@ -283,7 +283,7 @@ public sealed class BalloonDogSceneFlow : MonoBehaviour
         RectTransform label = MakeRect("LoadingLabel", art);
         Anchor(label, new Vector2(.1f, .162f), new Vector2(.9f, .202f));
         caption = label.gameObject.AddComponent<Text>();
-        caption.text = "LOADING...";
+        caption.text = BalloonDogLanguage.Translate("LOADING...");
         caption.font = Resources.Load<Font>("Fonts/TitanOne/TitanOne-Regular");
         caption.fontSize = 58;
         caption.resizeTextForBestFit = true;
@@ -322,7 +322,10 @@ public sealed class BalloonDogSceneFlow : MonoBehaviour
         Stretch(retryLabel.rectTransform);
         retryLabel.font = caption.font;
         retryLabel.fontSize = 40;
-        retryLabel.text = "RETRY";
+        retryLabel.text = BalloonDogLanguage.Translate("RETRY");
+        retryLabel.resizeTextForBestFit = true;
+        retryLabel.resizeTextMinSize = 18;
+        retryLabel.resizeTextMaxSize = 40;
         retryLabel.alignment = TextAnchor.MiddleCenter;
         retryLabel.color = Color.white;
         retryLabel.raycastTarget = false;

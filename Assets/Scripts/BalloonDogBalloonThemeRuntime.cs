@@ -73,7 +73,7 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
         RefreshNow();
     }
 
-    private void RefreshNow()
+    internal void RefreshMainMenu()
     {
         GameObject mainScreen = FindSceneObject("ModernMainScreen");
         if (mainScreen != null && mainScreen.activeInHierarchy)
@@ -86,6 +86,11 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
             FixLevelSelector();
         }
 
+    }
+
+    private void RefreshNow()
+    {
+        RefreshMainMenu();
         FixSecondaryScreens();
         FixPauseScreen();
         FixGameplayHud();
@@ -683,7 +688,7 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
         TMP_Text level = FindComponent<TMP_Text>("LevelLabel");
         if (level != null)
         {
-            level.text = "ENDLESS";
+            level.text = BalloonDogLanguage.Translate("ENDLESS");
             level.fontSize = 24f;
             level.fontStyle = FontStyles.Normal;
             level.fontWeight = FontWeight.Bold;
@@ -744,7 +749,7 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
         TMP_Text skin = FindComponent<TMP_Text>("GameplaySkin");
         if (skin != null)
         {
-            skin.text = "ENDLESS";
+            skin.text = BalloonDogLanguage.Translate("ENDLESS");
             skin.fontSize = 24f;
             skin.fontStyle = FontStyles.Normal;
             skin.fontWeight = FontWeight.Regular;
@@ -1153,7 +1158,7 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
         }
 
         label.enabled = true;
-        label.text = labelValue;
+        label.text = BalloonDogLanguage.Translate(labelValue);
         label.fontSize = fontSize;
         label.enableAutoSizing = true;
         label.fontSizeMin = Mathf.Min(14f, fontSize);

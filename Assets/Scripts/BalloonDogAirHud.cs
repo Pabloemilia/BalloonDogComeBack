@@ -15,6 +15,7 @@ public sealed class BalloonDogAirHud : MonoBehaviour
     private float displayed = 1f;
     private float trailing = 1f;
     private float trailDelay;
+    private float nextWarning;
 
     public void Configure(AirController controller, Image airFill, Image damageTrail,
         Image background, TMP_Text valueLabel, TMP_Text statusLabel)
@@ -58,7 +59,17 @@ public sealed class BalloonDogAirHud : MonoBehaviour
             trailDelay = .3f;
         }
         else if (next > target) trailing = Mathf.Max(trailing, next);
+        if (next > 0f && next <= .25f && target > .25f && Time.unscaledTime >= nextWarning)
+        {
+            GameAudioController.PlayLowAir();
+            nextWarning = Time.unscaledTime + 5f;
+        }
         target = next;
+        if (target <= .25f)
+        {
+            displayed = trailing = target;
+            trailDelay = 0f;
+        }
         Draw();
     }
     private void Update()
@@ -85,7 +96,8 @@ public sealed class BalloonDogAirHud : MonoBehaviour
             trail.fillAmount = Mathf.Max(trailing, displayed);
             trail.enabled = trailing > .001f;
         }
-        if (percentage != null) percentage.text = Mathf.RoundToInt(target * 100f) + "%";
+        int percent = target <= 0f ? 0 : Mathf.Max(1, Mathf.RoundToInt(target * 100f));
+        if (percentage != null) percentage.text = percent + "%";
         if (status != null)
         {
             status.text = low ? "LOW AIR" : "AIR";

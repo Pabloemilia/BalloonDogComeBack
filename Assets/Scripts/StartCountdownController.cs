@@ -38,7 +38,7 @@ public sealed class StartCountdownController : MonoBehaviour
             countdownText.gameObject.SetActive(true);
         }
 
-        string[] steps = { "3", "2", "1", "BAŞLA!" };
+        string[] steps = { "3", "2", "1", BalloonDogLanguage.Translate("GO!") };
         foreach (string step in steps)
         {
             if (countdownText != null)
