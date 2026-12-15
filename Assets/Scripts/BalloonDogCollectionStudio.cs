@@ -204,7 +204,8 @@ public sealed class BalloonDogCollectionStudio : MonoBehaviour
     {
         Material copy = new Material(Resources.Load<Shader>("MenuRefresh/MenuStudioBalloon"))
             { hideFlags = HideFlags.HideAndDontSave };
-        Color color = BalloonDogEconomy.FindSkin(skinId).PrimaryColor;
+        Color primary = BalloonDogEconomy.FindSkin(skinId).PrimaryColor;
+        Color color = primary;
         if (original != null)
         {
             if (original.HasProperty("_BaseColor")) color = original.GetColor("_BaseColor");
@@ -217,7 +218,17 @@ public sealed class BalloonDogCollectionStudio : MonoBehaviour
                 copy.SetTextureOffset("_BaseMap", original.GetTextureOffset(map));
             }
         }
-        copy.SetColor("_BaseColor", skinId == "classic" ? BalloonDogEconomy.FindSkin(skinId).PrimaryColor : color);
+        if (skinId == "classic") color = primary;
+        else if (owned && color.maxColorComponent < .56f)
+        {
+            // Keep dark latex legible against the blue collection card at thumbnail size.
+            float weight = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.22f, .56f, color.maxColorComponent));
+            Color tint = Color.Lerp(color, primary, .24f);
+            tint *= .66f / Mathf.Max(.01f, tint.maxColorComponent);
+            tint.a = color.a;
+            color = Color.Lerp(color, tint, weight);
+        }
+        copy.SetColor("_BaseColor", color);
         copy.SetFloat("_Silhouette", owned ? 0f : 1f);
         materials.Add(copy);
         return copy;

@@ -112,6 +112,7 @@ public sealed partial class BalloonDogModernUI
         missionsFooter = CreateText(missionsWindow,"PermanentHint",string.Empty,
             new Vector2(0f,-550f),new Vector2(860f,130f),36f,MissionInk,FontStyles.Normal,TextAlignmentOptions.Center);
         BuildLeaderboard();
+        BuildStarterPack();
         missionsPopup.SetActive(false);
     }
 
@@ -153,7 +154,7 @@ public sealed partial class BalloonDogModernUI
         RefreshMissionRewardDot();
     }
 
-    private RectTransform BuildSideButton(string buttonName, bool left, UnityEngine.Events.UnityAction open)
+    private RectTransform BuildSideButton(string buttonName, bool left, UnityEngine.Events.UnityAction open, bool gift = false)
     {
         var entryRect = CreateRect(buttonName,mainScreen.transform);
         SetRect(entryRect,Vector2.zero,new Vector2(128f,128f));
@@ -168,13 +169,17 @@ public sealed partial class BalloonDogModernUI
         entry.transition = Selectable.Transition.None;
         entry.onClick.AddListener(open);
         entry.gameObject.AddComponent<MenuPressScale>();
+        if (gift)
+        {
+            baseImage.color = new Color(.34f,.085f,.51f);
+            entryRect.sizeDelta = Vector2.one * 148;
+            BuildStarterBadge(entryRect);
+            return entryRect;
+        }
         MissionSurface(entryRect,"Rim",new Vector2(0f,2f),new Vector2(120f,120f),60f,
             new Color(.70f,1f,1f),new Color(.05f,.68f,.99f));
         MissionSurface(entryRect,"Face",new Vector2(0f,2f),new Vector2(108f,108f),54f,
             new Color(.12f,.86f,1f),new Color(.02f,.40f,.95f));
-        Image shine = MissionSurface(entryRect,"Shine",new Vector2(-28f,39f),new Vector2(27f,7f),3.5f,
-            Color.white,new Color(.70f,1f,1f,.65f));
-        shine.rectTransform.localEulerAngles = new Vector3(0f,0f,27f);
         return entryRect;
     }
 
@@ -184,14 +189,23 @@ public sealed partial class BalloonDogModernUI
         OpenSidePopup(false);
     }
 
-    private void OpenSidePopup(bool leaderboard)
+    private void OpenSidePopup(bool leaderboard, bool starter = false)
     {
+        starterOpen = starter;
         leaderboardOpen = leaderboard;
         missionsPopup.transform.SetAsLastSibling();
         missionsPopup.SetActive(true);
         missionsMenuGroup.interactable = false;
         ConfigurePopup(leaderboard);
-        SelectPopupTab(false);
+        ConfigureStarterPack(starter);
+        int rewardRow = -1;
+        if (!starter && !leaderboard) TryFindClaimableReward(out rewardRow);
+        if (!starter) SelectPopupTab(rewardRow >= 0);
+        if (rewardRow >= 0)
+        {
+            float maxOffset = Mathf.Max(0f, missionsList.sizeDelta.y - MissionViewportHeight);
+            missionsList.anchoredPosition = Vector2.up * Mathf.Min(rewardRow * MissionRowHeight, maxOffset);
+        }
         if (Application.isPlaying) BeginMissionsTransition(true);
         else
         {
@@ -214,6 +228,11 @@ public sealed partial class BalloonDogModernUI
         boardRequest++;
         missionsReveal = 0f;
         SetActive(missionsPopup,false);
+        if (starterOpen)
+        {
+            starterOpen = false;
+            ConfigureStarterPack(false);
+        }
         if (missionsMenuGroup != null) missionsMenuGroup.interactable = true;
     }
 
@@ -250,7 +269,7 @@ public sealed partial class BalloonDogModernUI
         float width = safeRoot.rect.width, height = safeRoot.rect.height;
         float scale = Mathf.Max(.1f,Mathf.Min(1f,Mathf.Min(width/1000f,height/1580f)));
         var overlay = (RectTransform)missionsPopup.transform;
-        var originButton = leaderboardOpen ? leaderboardEntry : missionsEntry;
+        var originButton = starterOpen ? starterEntry : leaderboardOpen ? leaderboardEntry : missionsEntry;
         Vector3 buttonCenter = originButton.TransformPoint(originButton.rect.center);
         Vector2 origin = (Vector2)overlay.InverseTransformPoint(buttonCenter) - overlay.rect.center;
         float travel = Mathf.SmoothStep(0f,1f,missionsReveal);
@@ -302,27 +321,43 @@ public sealed partial class BalloonDogModernUI
         missionsTimer.text = BalloonDogLanguage.Format("Resets in {0}",
             string.Format("{0:00}:{1:00}:{2:00}", Math.Max(0,(int)remaining.TotalHours), Math.Max(0,remaining.Minutes), Math.Max(0,remaining.Seconds)));
     }
-    private void RefreshMissionRewardDot()
+    private static bool TryFindClaimableReward(out int permanentRow)
     {
+        permanentRow = -1;
         var state = BalloonDogMissions.Progress;
         int scale = BalloonDogMissions.Scale;
-        int ownedSkins = BalloonDogMissions.OwnedSkins;
-        bool ready = state.CanClaimBonus;
-        for (int slot = 0; !ready && slot < 3; slot++)
-            ready = state.CanClaimDaily(slot, scale);
-        for (int id = 0; !ready && id < state.Stages.Length; id++)
-            ready = state.CanClaimNormal(id, ownedSkins, scale);
+        if (state.CanClaimBonus) return true;
+        for (int slot = 0; slot < state.DailyClaimed.Length; slot++)
+            if (state.CanClaimDaily(slot, scale)) return true;
+
+        int owned = BalloonDogMissions.OwnedSkins;
+        for (int id = 0; id < state.Stages.Length; id++)
+        {
+            if (!state.CanClaimNormal(id, owned, scale))
+                continue;
+            permanentRow = id;
+            return true;
+        }
+        return false;
+    }
+
+    private void RefreshMissionRewardDot()
+    {
+        bool ready = TryFindClaimableReward(out _);
         if (missionRewardDot.activeSelf != ready)
             missionRewardDot.SetActive(ready);
     }
 
     private void UpdateMissionsPopup()
     {
+        AnimateStarterBadge();
         if (missionsPopup == null || (!missionsPopup.activeSelf && !missionsEntry.gameObject.activeInHierarchy)
             || Time.unscaledTime < missionsNextUpdate) return;
         missionsNextUpdate = Time.unscaledTime+.5f;
+        UpdateStarterClock();
         RefreshMissionRewardDot();
         if (!missionsPopup.activeSelf) return;
+        if (starterOpen) { FitMissionsWindow(); return; }
         if (leaderboardOpen) { FitMissionsWindow(); UpdateBoardTimer(); return; }
         if (missionsDisplayedDay != BalloonDogMissions.Progress.Day)
         {

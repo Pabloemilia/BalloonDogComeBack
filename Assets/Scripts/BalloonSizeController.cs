@@ -40,6 +40,7 @@ public sealed class BalloonSizeController : MonoBehaviour
     public float CurrentSizeMultiplier => currentSizeMultiplier;
     // The visible model keeps the existing minimum independently of collider size.
     public float VisibleSizeMultiplier => Mathf.Max(currentSizeMultiplier, 0.66f);
+    public float VisibleSizeRatio => VisibleSizeMultiplier / Mathf.Max(.0001f, maximumSizeMultiplier);
     public float MaximumSizeMultiplier => maximumSizeMultiplier;
     public bool IsShrinkRequested => forcedSmall;
     public bool IsForcedSmall => forcedSmall;

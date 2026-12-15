@@ -270,11 +270,13 @@ public sealed class BalloonDogCaseOpening : MonoBehaviour
 
     private IEnumerator Dispense()
     {
+        int opening = BalloonDogEconomy.CasesOpened;
         BalloonDogSkinDefinition reward = BalloonDogEconomy.PeekNextLockedSkin();
         PrepareDispensedCapsule(reward);
         status.text = "OPENING...";
         float elapsed = 0f;
         const float mixingDuration = 1.25f;
+        GameAudioController.PlayCaseLever();
         while (elapsed < mixingDuration)
         {
             elapsed += Time.unscaledDeltaTime;
@@ -308,8 +310,7 @@ public sealed class BalloonDogCaseOpening : MonoBehaviour
             yield return null;
         }
         // One atomic purchase, preserving the existing price, saved ownership and auto-equip rules.
-        bool sameReward = !BalloonDogEconomy.AllSkinsOwned && BalloonDogEconomy.PeekNextLockedSkin().Id == reward.Id;
-        if (sameReward && BalloonDogEconomy.TryUnlockNextSkin(openingCost, out BalloonDogSkinDefinition unlocked))
+        if (BalloonDogEconomy.TryClaimCase(openingCost, opening, reward, out BalloonDogSkinDefinition unlocked))
         {
             BalloonDogSkinSystem.ApplySelectedSkin();
             ApplyRewardTheme(unlocked);
@@ -317,6 +318,7 @@ public sealed class BalloonDogCaseOpening : MonoBehaviour
             machineVisual.gameObject.SetActive(false);
             SetMarketInputLocked(true);
             rewardPanel.gameObject.SetActive(true);
+            GameAudioController.PlayCaseReveal();
             resultMessage = "ADDED TO YOUR COLLECTION";
             elapsed = 0f;
             while (elapsed < .28f)

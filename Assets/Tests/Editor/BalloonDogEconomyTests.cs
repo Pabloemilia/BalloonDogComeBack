@@ -15,6 +15,7 @@ public sealed class BalloonDogEconomyTests
     private const string Best = "BalloonDog.BestScore";
     private const string Reset = "BalloonDog.BestScore.EndlessEconomy.v1";
     private const string CaseReset = "BalloonDog.Skins.CaseEconomy.v1";
+    private const string Misses = "BalloonDog.Cases.LegendaryMisses.v1";
     private const string Cases = "BalloonDog.Cases.Opened.v1";
     private const string CoinScaleMigration = "BalloonDog.Coins.Scale10.v1";
     private const string LegacySelection = "BalloonDog.SelectedSkin.V5";
@@ -54,7 +55,7 @@ public sealed class BalloonDogEconomyTests
         missionSave = PlayerPrefs.GetString("BalloonDog.Missions.v1", "");
         PlayerPrefs.DeleteKey("BalloonDog.Missions.v1");
         Runtime("BalloonDogMissions").GetMethod("ResetRuntime", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null,null);
-        var keys = new HashSet<string> { Init, Coins, Gems, Best, Reset, CaseReset, Cases, CoinScaleMigration };
+        var keys = new HashSet<string> { Init, Coins, Gems, Best, Reset, CaseReset, Cases, Misses, CoinScaleMigration };
         foreach (object skin in Skins) keys.Add("BalloonDog.Skin.Owned." + SkinId(skin));
         foreach (string id in new[] { "mint", "sunset", "royal", "midnight", "candy" })
             keys.Add("BalloonDog.Skin.Owned." + id);
@@ -78,6 +79,7 @@ public sealed class BalloonDogEconomyTests
         PlayerPrefs.SetInt(CaseReset, 1);
         PlayerPrefs.SetInt(CoinScaleMigration, 1);
         PlayerPrefs.SetInt(Cases, 0);
+        PlayerPrefs.DeleteKey(Misses);
         foreach (object skin in Skins)
             PlayerPrefs.SetInt("BalloonDog.Skin.Owned." + SkinId(skin), SkinId(skin) == "classic" ? 1 : 0);
         PlayerPrefs.SetString("BalloonDog.Skin.Equipped", "classic");
@@ -296,6 +298,31 @@ public sealed class BalloonDogEconomyTests
     public void CasePriceIncreasesByFiveHundredAndNeverExceedsSixThousand(int opened, int expected)
     {
         Assert.That((int)Economy("CalculateCasePrice", opened), Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void TwentiethCaseGuaranteesLegendaryAndResetsOnlyOnSuccess()
+    {
+        PlayerPrefs.SetInt(Misses, 19);
+        object[] args = { 500, null };
+        Assert.That((bool)Economy("TryUnlockNextSkin", args), Is.False);
+        Assert.That(PlayerPrefs.GetInt(Misses), Is.EqualTo(19));
+        Economy("AddCoins", 500);
+        Assert.That((bool)Economy("TryUnlockNextSkin", args), Is.True);
+        Assert.That(args[1].GetType().GetProperty("Rarity").GetValue(args[1]).ToString(), Is.EqualTo("Legendary"));
+        Assert.That(PlayerPrefs.GetInt(Misses), Is.Zero);
+    }
+
+    [Test]
+    public void ExhaustedLegendaryTierStillAllowsTheLastLockedSkin()
+    {
+        foreach (object skin in Skins)
+            PlayerPrefs.SetInt("BalloonDog.Skin.Owned." + SkinId(skin), SkinId(skin) == "skin_dino" ? 0 : 1);
+        PlayerPrefs.SetInt(Misses, 19);
+        Economy("AddCoins", 500);
+        object[] args = { 500, null };
+        Assert.That((bool)Economy("TryUnlockNextSkin", args), Is.True);
+        Assert.That(SkinId(args[1]), Is.EqualTo("skin_dino"));
     }
 
     [Test]
@@ -557,7 +584,42 @@ public sealed class BalloonDogEconomyTests
 
     [TestCase(false)]
     [TestCase(true)]
-    public void ApprovedCurrencyShopShowsFiveCorrectPacksAndSixIndependentButtons(bool gems)
+    public void PackWalletCountsOnlyItsCurrencyAndResetsWhenClosed(bool gems)
+    {
+        wallet = new GameObject("WalletTest", typeof(RectTransform));
+        Component ui = wallet.AddComponent(Runtime("BalloonDogModernUI"));
+        Set(ui, "safeRoot", wallet.GetComponent<RectTransform>());
+        GameObject page = (GameObject)Call(ui, "BuildCurrencyPacksScreen", gems);
+        Component counter = page.GetComponent(Runtime("BalloonDogPackWallet"));
+        Component text = page.transform.Find("PackWallet/Label").GetComponent(
+            Type.GetType("TMPro.TextMeshProUGUI, Unity.TextMeshPro", true));
+        string Value() => (string)text.GetType().GetProperty("text").GetValue(text);
+        Assert.That(page.transform.Find("PackWallet/ThemePillIcon").GetComponent<Image>().sprite, Is.Not.Null);
+        Component other = page.transform.Find(gems ? "PackCoins/Label" : "PackGems/Label").GetComponent(text.GetType());
+        Economy(gems ? "AddCoins" : "AddGems", 30);
+        Assert.That(text.GetType().GetProperty("text").GetValue(other), Is.EqualTo("30"));
+        Assert.That(Value(), Is.EqualTo("0"));
+        if (gems) Economy("AddGems", 5000);
+        else
+        {
+            Economy("AddGems", 50);
+            page.transform.Find("CurrencyLayout/COINSPack1").GetComponent<Button>().onClick.Invoke();
+            Assert.That(text.GetType().GetProperty("text").GetValue(other), Is.EqualTo("30"));
+            Assert.That(Balance("Coins"), Is.EqualTo(5000));
+        }
+        Set(counter, "elapsed", .67f);
+        Call(counter, "Update");
+        Assert.That(Value(), Is.Not.EqualTo("0"));
+        Assert.That(Value(), Is.Not.EqualTo(5000.ToString("N0")));
+        Economy(gems ? "AddGems" : "AddCoins", 15000);
+        page.SetActive(false);
+        page.SetActive(true);
+        Assert.That(Value(), Is.EqualTo(20000.ToString("N0")));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ApprovedCurrencyShopShowsFiveCorrectPacksAndNavigationButtons(bool gems)
     {
         wallet = new GameObject("ApprovedShopTest", typeof(RectTransform));
         wallet.GetComponent<RectTransform>().sizeDelta = new Vector2(1080f, 1920f);
@@ -569,10 +631,11 @@ public sealed class BalloonDogEconomyTests
         Assert.That(art.sprite, Is.Not.Null);
         Assert.That(art.raycastTarget, Is.False);
         Assert.That(page.GetComponentsInChildren<ScrollRect>(true), Is.Empty);
-        Assert.That(page.GetComponentsInChildren<Button>(true).Length, Is.EqualTo(6));
+        Assert.That(page.GetComponentsInChildren<Button>(true).Length, Is.EqualTo(7));
         Type textType = Type.GetType("TMPro.TextMeshProUGUI, Unity.TextMeshPro", true);
         int[] expected = gems ? new[] { 50, 150, 350, 750, 1600 } : new[] { 5000, 15000, 35000, 75000, 160000 };
-        string[] prices = { "$0.49", "$0.99", "$1.99", "$3.99", "$7.99" };
+        string[] prices = gems ? new[] { "$0.49", "$0.99", "$1.99", "$3.99", "$7.99" }
+            : new[] { "50", "150", "350", "750", "1600" };
         string currency = gems ? "GEMS" : "COINS";
         for (int i = 0; i < 5; i++)
         {
@@ -582,6 +645,23 @@ public sealed class BalloonDogEconomyTests
             Transform button = layout.Find(currency + "Pack" + (i + 1));
             Component price = button.Find("PressContent/PackPrice").GetComponent(textType);
             Assert.That((string)textType.GetProperty("text").GetValue(price), Is.EqualTo(prices[i]));
+            Transform icon = price.transform.Find("GemIcon");
+            Assert.That(icon != null, Is.EqualTo(!gems));
+            if (!gems) Assert.That(icon.GetComponent<Image>().sprite, Is.Not.Null);
+            int cost = gems ? 0 : int.Parse(prices[i]);
+            PlayerPrefs.SetInt(Coins, 17);
+            PlayerPrefs.SetInt(Gems, cost);
+            button.GetComponent<Button>().onClick.Invoke();
+            if (!gems)
+            {
+                Component remaining = page.transform.Find("PackGems/Label").GetComponent(textType);
+                Assert.That(textType.GetProperty("text").GetValue(remaining), Is.EqualTo("0"));
+            }
+            Assert.That(Balance("Coins"), Is.EqualTo(17 + (gems ? 0 : expected[i])));
+            Assert.That(Balance("Gems"), Is.Zero);
+            button.GetComponent<Button>().onClick.Invoke();
+            Assert.That(Balance("Coins"), Is.EqualTo(17 + (gems ? 0 : expected[i])));
+            Assert.That(Balance("Gems"), Is.Zero);
             Graphic surface = button.Find("PressContent").GetComponent<Graphic>();
             Assert.That(surface.GetComponent<Image>(), Is.Null,
                 "Feedback must not draw another copy of the painted price button.");
@@ -913,6 +993,87 @@ public sealed class BalloonDogEconomyTests
         hit.onClick.Invoke();
         Assert.That(gems ? gemsPage.activeSelf : coinsPage.activeSelf, Is.True);
         Assert.That(gems ? coinsPage.activeSelf : gemsPage.activeSelf, Is.False);
+        Call(ui, "ReturnFromCurrencyPacks");
+        Assert.That(origin.activeSelf, Is.True);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void PackCounterSwitchesBothWaysWithoutBackLoop(bool startWithGems)
+    {
+        Component ui = CurrencyUi("mainScreen", out GameObject origin, out _, out _, out _);
+        Set(ui, "safeRoot", wallet.GetComponent<RectTransform>());
+        GameObject coins = (GameObject)Call(ui, "BuildCurrencyPacksScreen", false);
+        GameObject gems = (GameObject)Call(ui, "BuildCurrencyPacksScreen", true);
+        Set(ui, "coinPacksScreen", coins);
+        Set(ui, "gemPacksScreen", gems);
+        origin.SetActive(true);
+        Button toCoins = gems.transform.Find("PackCoins/CurrencyHitTarget").GetComponent<Button>();
+        Button toGems = coins.transform.Find("PackGems/CurrencyHitTarget").GetComponent<Button>();
+        Assert.That(toCoins.targetGraphic.raycastTarget, Is.True);
+        Call(ui, "ShowCurrencyPacks", startWithGems);
+        Button forward = startWithGems ? toCoins : toGems;
+        Button reverse = startWithGems ? toGems : toCoins;
+        forward.onClick.Invoke();
+        Assert.That(coins.activeSelf, Is.EqualTo(startWithGems));
+        Assert.That(gems.activeSelf, Is.EqualTo(!startWithGems));
+        Call(ui, "ReturnFromCurrencyPacks");
+        Assert.That(gems.activeSelf, Is.EqualTo(startWithGems));
+        forward.onClick.Invoke();
+        reverse.onClick.Invoke();
+        Assert.That(gems.activeSelf, Is.EqualTo(startWithGems));
+        Call(ui, "ReturnFromCurrencyPacks");
+        Assert.That(origin.activeSelf, Is.True);
+    }
+
+    [TestCase(1, 50)]
+    [TestCase(2, 150)]
+    [TestCase(3, 350)]
+    [TestCase(4, 750)]
+    [TestCase(5, 1600)]
+    public void MissingGemsOpenGemShopWithoutSpending(int pack, int cost)
+    {
+        Component ui = CurrencyUi("mainScreen", out GameObject origin, out _, out GameObject gems, out _);
+        Set(ui, "safeRoot", wallet.GetComponent<RectTransform>());
+        Economy("AddGems", cost - 1);
+        GameObject coins = (GameObject)Call(ui, "BuildCurrencyPacksScreen", false);
+        Set(ui, "coinPacksScreen", coins);
+        origin.SetActive(true);
+        Call(ui, "ShowCurrencyPacks", false);
+        Button buy = coins.transform.Find("CurrencyLayout/COINSPack" + pack).GetComponent<Button>();
+        buy.onClick.Invoke();
+        Assert.That(gems.activeSelf, Is.True);
+        Assert.That(coins.activeSelf, Is.False);
+        Assert.That(Balance("Gems"), Is.EqualTo(cost - 1));
+        Assert.That(Balance("Coins"), Is.Zero);
+        Call(ui, "ReturnFromCurrencyPacks");
+        Assert.That(coins.activeSelf, Is.True);
+        Economy("AddGems", 1);
+        Assert.That(Balance("Coins"), Is.Zero);
+        buy.onClick.Invoke();
+        Assert.That(coins.activeSelf, Is.True);
+        Assert.That(Balance("Coins"), Is.EqualTo(cost * 100));
+        Assert.That(Balance("Gems"), Is.Zero);
+    }
+
+    [Test]
+    public void CoinShopGemCounterOpensGemsAndBackReturnsThroughCoins()
+    {
+        Component ui = CurrencyUi("mainScreen", out GameObject origin, out _, out GameObject gems, out _);
+        Set(ui, "safeRoot", wallet.GetComponent<RectTransform>());
+        GameObject coins = (GameObject)Call(ui, "BuildCurrencyPacksScreen", false);
+        Set(ui, "coinPacksScreen", coins);
+        origin.SetActive(true);
+        Call(ui, "ShowCurrencyPacks", false);
+        Button hit = coins.transform.Find("PackGems/CurrencyHitTarget").GetComponent<Button>();
+        Assert.That(hit.targetGraphic.raycastTarget, Is.True);
+        hit.onClick.Invoke();
+        Assert.That(gems.activeSelf, Is.True);
+        Assert.That(coins.activeSelf, Is.False);
+        Call(ui, "ReturnFromCurrencyPacks");
+        Assert.That(coins.activeSelf, Is.True);
+        Assert.That(gems.activeSelf, Is.False);
+        Assert.That(origin.activeSelf, Is.False);
         Call(ui, "ReturnFromCurrencyPacks");
         Assert.That(origin.activeSelf, Is.True);
     }

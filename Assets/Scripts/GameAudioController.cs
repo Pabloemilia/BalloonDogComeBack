@@ -28,6 +28,8 @@ public sealed class GameAudioController : MonoBehaviour
     private AudioClip deathClip;
     private AudioSource menuSource;
     private AudioClip menuClick;
+    private AudioClip caseLever;
+    private AudioClip caseChoir;
 
     private void Awake()
     {
@@ -50,6 +52,8 @@ public sealed class GameAudioController : MonoBehaviour
         menuSource.spatialBlend = 0f;
         menuSource.ignoreListenerPause = true;
         menuClick = BuildMenuClick();
+        caseLever = LoadClip("CaseLever");
+        caseChoir = LoadClip("CaseChoir");
 
         pickupClip = LoadClip("AirPickup");
         impactClip = LoadClip("TrapImpact");
@@ -85,6 +89,18 @@ public sealed class GameAudioController : MonoBehaviour
     public static void PlayGlideExit() => Play(instance != null ? instance.glideExitClip : null, .62f);
     public static void PlayLowAir() => Play(instance != null ? instance.warningClip : null, .6f);
     public static void PlayDeath() => Play(instance != null ? instance.deathClip : null, .65f);
+
+    public static void PlayCaseLever()
+    {
+        if (WorldEffectsEnabled && instance.caseLever != null)
+            instance.menuSource.PlayOneShot(instance.caseLever, .78f);
+    }
+
+    public static void PlayCaseReveal()
+    {
+        if (WorldEffectsEnabled && instance.caseChoir != null)
+            instance.menuSource.PlayOneShot(instance.caseChoir, .46f);
+    }
 
     public static void PlayMenuClick()
     {

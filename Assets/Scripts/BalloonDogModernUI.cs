@@ -150,6 +150,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
     private bool economySubscribed;
     private bool menuLaunchInProgress;
     private bool currencyStoreOpen;
+    private bool? returnPackIsGems;
     private GameObject currencyReturnScreen;
     private bool currencyReturnGameplay;
     private bool currencyPausedRun;
@@ -534,6 +535,8 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         foreach (Button button in root.GetComponentsInChildren<Button>(true))
         {
             button.onClick.RemoveListener(GameAudioController.PlayMenuClick);
+            if (button.GetComponent<BalloonDogDirectPressButton>() != null &&
+                button.GetComponentInParent<BalloonDogPackWallet>(true) != null) continue;
             button.onClick.AddListener(GameAudioController.PlayMenuClick);
         }
     }
@@ -1103,6 +1106,16 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         ((BalloonDogStoreCardButton)cardButton).Configure(pressContent);
     }
 
+    private static TMP_Text CreatePackCounter(Transform parent, string name, bool gems, float x)
+    {
+        TMP_Text balance = CreatePillText(parent, name, "", Vector2.zero, new Vector2(290f, 96f), Color.white);
+        RectTransform card = (RectTransform)balance.transform.parent;
+        BalloonDogBalloonThemeRuntime.StyleWalletCounter(card, balance, gems);
+        card.anchoredPosition = new Vector2(x, -8f);
+        card.localScale = Vector3.one * .92f;
+        return balance;
+    }
+
     private GameObject BuildCurrencyPacksScreen(bool gems)
     {
         string currency = gems ? "GEMS" : "COINS";
@@ -1121,22 +1134,44 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         CreateCurrencyLabel(layout, "CurrencyTitle", currency, new Vector2(471f, 145f),
             new Vector2(820f, 195f), 160f);
 
-        int[] amounts = gems ? new[] { 50, 150, 350, 750, 1600 }
-            : new[] { 500, 1500, 3500, 7500, 16000 };
+        TMP_Text coins = CreatePackCounter(screen.transform, gems ? "PackCoins" : "PackWallet", false, 18f);
+        TMP_Text diamonds = CreatePackCounter(screen.transform, gems ? "PackWallet" : "PackGems", true, 302f);
+        TMP_Text other = gems ? coins : diamonds;
+        var counter = screen.AddComponent<BalloonDogPackWallet>();
+        counter.Configure(gems ? diamonds : coins, gems, layout, other);
+        BindCurrencyCounter(other, !gems);
+
+        int[] gemAmounts = { 50, 150, 350, 750, 1600 };
         string[] prices = { "$0.49", "$0.99", "$1.99", "$3.99", "$7.99" };
         Vector2[] quantityCentres = { new Vector2(260f, 535f), new Vector2(681f, 535f),
             new Vector2(260f, 1024f), new Vector2(681f, 1024f), new Vector2(669f, 1314f) };
         Rect[] priceFaces = { new Rect(94f, 578f, 337f, 104f), new Rect(514f, 578f, 337f, 104f),
             new Rect(94f, 1066f, 337f, 104f), new Rect(514f, 1066f, 337f, 104f),
             new Rect(488f, 1366f, 367f, 114f) };
-        for (int i = 0; i < amounts.Length; i++)
+        for (int i = 0; i < gemAmounts.Length; i++)
         {
-            int quantity = gems ? amounts[i] : BalloonDogEconomy.ScaleCoins(amounts[i]);
+            int gemAmount = gemAmounts[i];
+            Vector2 origin = CurrencyPoint(priceFaces[i].center);
+            int quantity = gems ? gemAmount : BalloonDogEconomy.ScaleCoins(gemAmount * 10);
             CreateCurrencyLabel(layout, currency + "PackAmount" + (i + 1),
                 quantity.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("tr-TR")),
                 quantityCentres[i], new Vector2(i == 4 ? 495f : 440f, 125f), 98f);
-            CreateCurrencyArtworkButton(layout, currency + "Pack" + (i + 1), priceFaces[i], prices[i], 70f,
-                () => ShowToast(quantity + " " + BalloonDogLanguage.Translate(currency) + " - " + BalloonDogLanguage.Translate("PURCHASE COMING SOON")));
+            CreateCurrencyArtworkButton(layout, currency + "Pack" + (i + 1), priceFaces[i],
+                gems ? prices[i] : gemAmount.ToString(), 70f, !gems, () =>
+                {
+                    if (gems)
+                    {
+                        ShowToast(quantity + " " + BalloonDogLanguage.Translate(currency) + " - " + BalloonDogLanguage.Translate("PURCHASE COMING SOON"));
+                        return;
+                    }
+
+                    counter.SetOrigin(origin);
+                    if (BalloonDogEconomy.TryBuyCoins(gemAmount, quantity)) return;
+                    if (BalloonDogEconomy.Gems < gemAmount)
+                        SwitchCurrencyPacks(true);
+                    else
+                        ShowToast(BalloonDogLanguage.Translate("COIN LIMIT REACHED"));
+                });
         }
         CreateMarketArtworkButton(layout, "BackToExtras", "BACK",
             new Vector2(0f, -870f), new Vector2(530f, 150f), ReturnFromCurrencyPacks, 61f);
@@ -1162,7 +1197,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
     }
 
     private static void CreateCurrencyArtworkButton(Transform parent, string name,
-        Rect sourceRect, string value, float fontSize, UnityAction action)
+        Rect sourceRect, string value, float fontSize, bool costsGems, UnityAction action)
     {
         RectTransform hit = CreateRect(name, parent);
         Vector2 size = new Vector2(sourceRect.width / 941f * 1080f, sourceRect.height / 1672f * 1920f);
@@ -1176,6 +1211,13 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         overlay.raycastTarget = false;
         TMP_Text label = CreateCurrencyLabel(face, "PackPrice", value, new Vector2(470.5f, 836f),
             size - new Vector2(20f, 8f), fontSize);
+        if (costsGems)
+        {
+            float halfWidth = label.GetPreferredValues(value).x * .5f;
+            label.rectTransform.anchoredPosition = new Vector2(42f, 0f);
+            CreateResourceImage(label.transform, "GemIcon", "MarketUI/Extras/Icon_Gems",
+                new Vector2(-halfWidth - 46f, 0f), new Vector2(76f, 76f));
+        }
         Button button = hit.gameObject.AddComponent<Button>();
         button.targetGraphic = overlay;
         button.navigation = new Navigation { mode = Navigation.Mode.None };
@@ -1212,7 +1254,15 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         button.targetGraphic = surface;
         button.transition = Selectable.Transition.None;
         button.navigation = new Navigation { mode = Navigation.Mode.None };
-        button.onClick.AddListener(() => ShowCurrencyPacks(gems));
+        button.onClick.AddListener(() => SwitchCurrencyPacks(gems));
+    }
+
+    private void SwitchCurrencyPacks(bool gems)
+    {
+        // Crossing back to the first shop clears the shortcut history.
+        if (currencyStoreOpen)
+            returnPackIsGems = returnPackIsGems == gems ? (bool?)null : !gems;
+        ShowCurrencyPacks(gems);
     }
 
     private void ShowCurrencyPacks(bool gems)
@@ -1221,6 +1271,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         if (destination == null) return;
         if (!currencyStoreOpen)
         {
+            returnPackIsGems = null;
             currencyReturnScreen = null;
             foreach (GameObject screen in new[] { mainScreen, marketScreen, skinsScreen, settingsScreen,
                 privacyScreen, resultScreen, pauseScreen })
@@ -1245,6 +1296,13 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
 
     private void ReturnFromCurrencyPacks()
     {
+        if (returnPackIsGems.HasValue)
+        {
+            bool gems = returnPackIsGems.Value;
+            returnPackIsGems = null;
+            ShowCurrencyPacks(gems);
+            return;
+        }
         HideAllScreens();
         SetActive(gameplayOverlay, currencyReturnGameplay);
         if (currencyReturnScreen != null)
@@ -3668,7 +3726,8 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
     private IEnumerator AnimateWheelUnlock()
     {
         int quotedCost = WheelTokenCost;
-        string expectedSkin = BalloonDogEconomy.PeekNextLockedSkin().Id;
+        int opening = BalloonDogEconomy.CasesOpened;
+        var reward = BalloonDogEconomy.PeekNextLockedSkin();
         wheelSpinning = true;
         if (wheelButton != null)
         {
@@ -3714,8 +3773,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             caseSelectionFrame.localScale = Vector3.one;
         }
 
-        if (BalloonDogEconomy.PeekNextLockedSkin().Id == expectedSkin &&
-            BalloonDogEconomy.TryUnlockNextSkin(quotedCost, out BalloonDogSkinDefinition unlocked))
+        if (BalloonDogEconomy.TryClaimCase(quotedCost, opening, reward, out BalloonDogSkinDefinition unlocked))
         {
             BalloonDogSkinSystem.ApplySelectedSkin();
             ShowToast(BalloonDogLanguage.Translate(unlocked.DisplayName) + " · " + BalloonDogLanguage.Translate("UNLOCKED + EQUIPPED"));
@@ -4530,6 +4588,123 @@ public sealed class BalloonDogCoinLabel : MonoBehaviour
 /// <summary>Marker for persistent gem balances in screen headers.</summary>
 public sealed class BalloonDogGemLabel : MonoBehaviour
 {
+}
+
+// Only the visible shop listens for credits. The wallet itself commits immediately.
+public sealed class BalloonDogPackWallet : MonoBehaviour
+{
+    private const float Flight = .36f, Interval = .075f;
+    private readonly RectTransform[] drops = new RectTransform[10];
+    private TMP_Text label;
+    private TMP_Text otherLabel;
+    private RectTransform layout, icon;
+    private bool gems, playing;
+    private int displayed, start, target;
+    private float elapsed;
+    private Vector2 origin, launch;
+
+    private int Balance => gems ? BalloonDogEconomy.Gems : BalloonDogEconomy.Coins;
+
+    public void Configure(TMP_Text text, bool isGems, RectTransform shopLayout, TMP_Text otherBalance)
+    {
+        otherLabel = otherBalance;
+        label = text;
+        gems = isGems;
+        layout = shopLayout;
+        icon = (RectTransform)label.transform.parent.Find("ThemePillIcon");
+        Sprite sprite = icon.GetComponent<Image>().sprite;
+        for (int i = 0; i < drops.Length; i++)
+        {
+            var image = new GameObject("WalletDrop", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            image.transform.SetParent(transform, false);
+            image.sprite = sprite;
+            image.preserveAspect = true;
+            image.raycastTarget = false;
+            drops[i] = image.rectTransform;
+            drops[i].sizeDelta = Vector2.one * 68f;
+            image.gameObject.SetActive(false);
+        }
+        ResetBalance();
+    }
+
+    public void SetOrigin(Vector2 point) => origin = point;
+
+    private void OnEnable()
+    {
+        if (label != null) ResetBalance();
+        BalloonDogEconomy.Changed += OnBalanceChanged;
+    }
+
+    private void OnDisable()
+    {
+        BalloonDogEconomy.Changed -= OnBalanceChanged;
+        if (label != null) ResetBalance();
+    }
+
+    private void RefreshOtherBalance()
+    {
+        otherLabel.text = (gems ? BalloonDogEconomy.Coins : BalloonDogEconomy.Gems).ToString("N0");
+    }
+
+    private void ResetBalance()
+    {
+        RefreshOtherBalance();
+        playing = false;
+        target = displayed = Balance;
+        label.text = displayed.ToString("N0");
+        icon.localScale = Vector3.one;
+        foreach (var drop in drops) drop.gameObject.SetActive(false);
+    }
+
+    private void OnBalanceChanged()
+    {
+        if (label == null) return;
+        RefreshOtherBalance();
+        int next = Balance;
+        if (next == target) return;
+        if (next < target) { ResetBalance(); return; }
+        start = displayed;
+        target = next;
+        launch = origin;
+        elapsed = 0f;
+        playing = true;
+    }
+
+    private void Update()
+    {
+        if (!playing) return;
+        elapsed += Time.unscaledDeltaTime;
+        Vector2 from = transform.InverseTransformPoint(layout.TransformPoint(launch));
+        Vector2 to = transform.InverseTransformPoint(icon.position);
+        for (int i = 0; i < drops.Length; i++)
+        {
+            float t = (elapsed - i * Interval) / Flight;
+            RectTransform drop = drops[i];
+            bool visible = t >= 0f && t < 1f;
+            if (drop.gameObject.activeSelf != visible) drop.gameObject.SetActive(visible);
+            if (!visible) continue;
+            float arc = 4f * t * (1f - t);
+            drop.anchoredPosition = Vector2.Lerp(from, to, t * t) +
+                new Vector2(65f + 38f * (i % 3), 80f) * arc;
+            drop.localScale = Vector3.one * (.72f + .44f * arc);
+        }
+
+        float time = elapsed - Flight;
+        if (time < 0f) return;
+        int tail = Mathf.Min(8, target - start);
+        int bulk = target - start - tail;
+        float progress = Mathf.Clamp01(time / .68f);
+        int next = start + (int)(bulk * (double)progress);
+        if (progress >= 1f)
+            next = target - tail + Mathf.Min(tail, (int)((time - .68f) / .032f));
+        if (next != displayed)
+        {
+            displayed = next;
+            label.text = displayed.ToString("N0");
+        }
+        icon.localScale = Vector3.one * (1f + .18f * (1f - Mathf.Repeat(time / Interval, 1f)));
+        if (time >= .94f) ResetBalance();
+    }
 }
 
 /// <summary>Fits the settings design inside the safe area on every aspect ratio.</summary>

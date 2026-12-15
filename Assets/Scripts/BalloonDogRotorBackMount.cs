@@ -13,12 +13,15 @@ internal sealed class BalloonDogRotorBackMount : MonoBehaviour
     private const float RotorOverlap = .026f;
     private const float BackOverlap = .038f;
     private static Mesh connectorMesh;
+    private BalloonSizeController sizeController;
     private Transform skin;
     private Transform anchorFrame;
     private Vector3 localBack;
     private Transform connector;
     private Vector3 mountBase;
     private Material mountMaterial;
+
+    private void Awake() => sizeController = GetComponentInParent<BalloonSizeController>();
 
     public void Configure(Transform activeSkin, Vector3 basePoint, Material material)
     {
@@ -41,6 +44,10 @@ internal sealed class BalloonDogRotorBackMount : MonoBehaviour
     private void LateUpdate()
     {
         Transform parent = transform.parent;
+        float ratio = sizeController != null
+            ? sizeController.VisibleSizeRatio
+            : 1f;
+        transform.localScale = Vector3.one * ratio;
         if (skin == null || parent == null || connector == null)
         {
             return;
@@ -55,7 +62,9 @@ internal sealed class BalloonDogRotorBackMount : MonoBehaviour
         }
 
         Vector3 back = parent.InverseTransformPoint(anchorFrame.TransformPoint(localBack));
-        transform.localPosition = back - mountBase + Vector3.up * (StemLength - RotorOverlap - BackOverlap);
+        // The attachment point is in player space, the stem and hub are in rotor space.
+        Vector3 offset = Vector3.up * (StemLength - RotorOverlap - BackOverlap) - mountBase;
+        transform.localPosition = back + offset * ratio;
         connector.localPosition = mountBase + Vector3.up * RotorOverlap;
         connector.localScale = new Vector3(StemRadius, StemLength, StemRadius);
     }
@@ -182,7 +191,7 @@ internal sealed class BalloonDogRotorBackMount : MonoBehaviour
         if (renderer is SkinnedMeshRenderer rig)
         {
             baked = new Mesh();
-            rig.BakeMesh(baked);
+            rig.BakeMesh(baked, true);
             mesh = baked;
         }
         else

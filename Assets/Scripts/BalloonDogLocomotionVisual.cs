@@ -40,6 +40,10 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
         private readonly Quaternion groundRotation;
         private readonly Quaternion flightRotation;
         private readonly Vector3 liftAxis;
+        private readonly Vector3 sweepAxis;
+        private readonly Vector3 featherAxis;
+        private readonly Transform[] feathers;
+        private readonly Quaternion[] featherRest;
 
         public PhoenixWing(Transform bone, Transform player, Transform skin)
         {
@@ -55,18 +59,44 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
             groundRotation = Quaternion.FromToRotation(baseDirection, parent.InverseTransformDirection(rearward)) * restRotation;
             flightRotation = Quaternion.FromToRotation(baseDirection, parent.InverseTransformDirection(open)) * restRotation;
             liftAxis = parent.InverseTransformDirection(player.forward) * side;
+            sweepAxis = parent.InverseTransformDirection(player.up) * side;
+            featherAxis = Quaternion.Inverse(flightRotation) * liftAxis;
+            feathers = new Transform[8];
+            featherRest = new Quaternion[feathers.Length];
+            for (int i = 0; i < feathers.Length; i++)
+            {
+                Transform feather = bone.Find($"{bone.name}.feather{i + 1:00}");
+                feathers[i] = feather;
+                if (feather != null) featherRest[i] = feather.localRotation;
+            }
         }
 
         public void Pose(float flight, float phase)
         {
             if (bone == null) return;
+            // Accelerate through the power stroke and take longer to recover.
+            float stroke = phase - .26f * Mathf.Sin(phase);
+            float rise = Mathf.Sin(stroke);
+            float recovery = Mathf.Cos(stroke);
             Quaternion pose = Quaternion.Slerp(groundRotation, flightRotation, flight);
-            float lift = Mathf.Sin(phase) * 7f * flight;
-            bone.localRotation = Quaternion.AngleAxis(lift, liftAxis) * pose;
+            float lift = (32f * rise - 5f) * flight;
+            float sweep = (4f + 10f * recovery) * flight;
+            bone.localRotation = Quaternion.AngleAxis(sweep, sweepAxis) *
+                Quaternion.AngleAxis(lift, liftAxis) * pose;
 
-            float stretch = (.07f - Mathf.Cos(phase) * .012f) * flight;
-            float width = 1f + .02f * flight;
-            bone.localScale = Vector3.Scale(restScale, new Vector3(width, 1f + stretch, width));
+            float span = 1f + (.055f - .055f * recovery) * flight;
+            bone.localScale = Vector3.Scale(restScale, new Vector3(1f, span, 1f));
+
+            // Each primary trails the shoulder. Apply the difference only,
+            // since the feather already inherits the shoulder rotation.
+            for (int i = 0; i < feathers.Length; i++)
+            {
+                if (feathers[i] == null) continue;
+                float outer = 1f - i / (float)(feathers.Length - 1);
+                float lag = Mathf.Lerp(.22f, .64f, outer);
+                float flex = 26f * (Mathf.Sin(stroke - lag) - rise);
+                feathers[i].localRotation = Quaternion.AngleAxis(flex * flight, featherAxis) * featherRest[i];
+            }
         }
 
         public void Restore()
@@ -74,6 +104,8 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
             if (bone == null) return;
             bone.localRotation = restRotation;
             bone.localScale = restScale;
+            for (int i = 0; i < feathers.Length; i++)
+                if (feathers[i] != null) feathers[i].localRotation = featherRest[i];
         }
     }
 
@@ -291,19 +323,22 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
         Vector3 pose = new Vector3(Mathf.Lerp(2.7f, 8f, runBlend) * trot * ground + (-4f + Mathf.Cos(floatPhase) * 2.2f) * glide,
             0f, bank + 2.2f * trot * ground + Mathf.Sin(floatPhase) * 2.6f * glide);
         if (skins.CurrentSkinIndex == 0) pose.z -= bank; // The classic dog's parent already banks.
+        if (phoenixRenderer != null)
+        {
+            float flight = Mathf.SmoothStep(0f, 1f, glide);
+            float frequency = Mathf.Lerp(1.35f, 1.65f, runBlend);
+            wingPhase = flight > .001f
+                ? Mathf.Repeat(wingPhase + Time.deltaTime * frequency * Mathf.PI * 2f, Mathf.PI * 2f)
+                : 0f;
+            leftWing.Pose(flight, wingPhase);
+            rightWing.Pose(flight, wingPhase);
+            hover += .035f * (1f - Mathf.Sin(wingPhase - .55f)) * flight;
+            pose.x += 2.8f * Mathf.Cos(wingPhase - .4f) * flight;
+        }
         Quaternion rotation = Quaternion.Euler(pose);
         skin.localRotation = Quaternion.Inverse(skin.parent.rotation)*transform.rotation*rotation*
             Quaternion.Inverse(transform.rotation)*skin.parent.rotation*restRotation;
         if (pawParts.Count > 0) AnimateSeparatePaws(ground, glide, transform.rotation * rotation);
-        if (phoenixRenderer != null)
-        {
-            float flight = Mathf.SmoothStep(0f, 1f, glide);
-            wingPhase = flight > .001f
-                ? Mathf.Repeat(wingPhase + Time.deltaTime * 5f, Mathf.PI * 2f)
-                : 0f;
-            leftWing.Pose(flight, wingPhase);
-            rightWing.Pose(flight, wingPhase);
-        }
         float bottom = movingMesh != null ? AnimateClassicPaws(ground) : float.PositiveInfinity;
         skins.AlignVisibleFeet(bottom, hover);
         if (form != null && form.IsHelicopterActive) form.UpdateRotorAttachment();

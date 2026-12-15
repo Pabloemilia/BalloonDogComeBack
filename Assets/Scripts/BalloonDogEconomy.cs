@@ -46,6 +46,10 @@ public static class BalloonDogEconomy
     private const string OwnedSkinPrefix = "BalloonDog.Skin.Owned.";
     private const string CaseCollectionResetKey = "BalloonDog.Skins.CaseEconomy.v1";
     private const string CasesOpenedKey = "BalloonDog.Cases.Opened.v1";
+    private const string LegendaryMissesKey = "BalloonDog.Cases.LegendaryMisses.v1";
+    private const int LegendaryInterval = 20;
+    // Indexed by BalloonDogSkinRarity. Empty tiers contribute no weight.
+    private static readonly int[] CaseWeights = { 40, 28, 17, 10, 5 };
     public const int StartingCasePrice = 50 * CoinScale;
     public const int MaximumCasePrice = 600 * CoinScale;
 
@@ -218,36 +222,69 @@ public static class BalloonDogEconomy
     /// unowned skin. There are no probabilities, duplicate rewards or hidden
     /// outcomes.
     /// </summary>
+    private static int LegendaryMisses =>
+        Mathf.Clamp(PlayerPrefs.GetInt(LegendaryMissesKey, 0), 0, LegendaryInterval - 1);
+
     public static BalloonDogSkinDefinition PeekNextLockedSkin()
     {
         EnsureInitialized();
-        foreach (BalloonDogSkinDefinition skin in SkinCatalog)
+        var counts = new int[CaseWeights.Length];
+        int totalWeight = 0;
+        foreach (var skin in SkinCatalog)
         {
-            if (!IsOwned(skin.Id))
+            if (IsOwned(skin.Id)) continue;
+            int tier = (int)skin.Rarity;
+            if (++counts[tier] == 1) totalWeight += CaseWeights[tier];
+        }
+        if (totalWeight == 0) return EquippedSkin;
+
+        int selected = (int)BalloonDogSkinRarity.Legendary;
+        if (LegendaryMisses < LegendaryInterval - 1 || counts[selected] == 0)
+        {
+            int roll = UnityEngine.Random.Range(0, totalWeight);
+            for (int tier = 0; tier < counts.Length; tier++)
             {
-                return skin;
+                if (counts[tier] == 0) continue;
+                roll -= CaseWeights[tier];
+                if (roll < 0)
+                {
+                    selected = tier;
+                    break;
+                }
             }
         }
 
-        return EquippedSkin;
+        int index = UnityEngine.Random.Range(0, counts[selected]);
+        foreach (var skin in SkinCatalog)
+        {
+            if ((int)skin.Rarity != selected || IsOwned(skin.Id)) continue;
+            if (index-- == 0) return skin;
+        }
+        throw new InvalidOperationException("The selected case tier has no available skin.");
     }
 
-    public static bool TryUnlockNextSkin(
-        int tokenCost,
+    public static bool TryUnlockNextSkin(int tokenCost, out BalloonDogSkinDefinition unlockedSkin)
+    {
+        int opening = CasesOpened;
+        return TryClaimCase(tokenCost, opening, PeekNextLockedSkin(), out unlockedSkin);
+    }
+
+    // A reveal must grant exactly the skin shown by the animation, even at the price cap.
+    internal static bool TryClaimCase(int tokenCost, int opening, BalloonDogSkinDefinition reward,
         out BalloonDogSkinDefinition unlockedSkin)
     {
-        EnsureInitialized();
-        unlockedSkin = PeekNextLockedSkin();
-
-        if (AllSkinsOwned || tokenCost != CasePrice || Coins < tokenCost)
-        {
+        unlockedSkin = FindSkin(reward.Id);
+        if (opening != CasesOpened || tokenCost != CasePrice || Coins < tokenCost ||
+            unlockedSkin.Id != reward.Id || IsOwned(reward.Id))
             return false;
-        }
 
+        int misses = unlockedSkin.Rarity == BalloonDogSkinRarity.Legendary
+            ? 0 : Mathf.Min(LegendaryInterval - 1, LegendaryMisses + 1);
         BalloonDogMissions.EnsureDay();
         PlayerPrefs.SetInt(CoinsKey, Coins - tokenCost);
         PlayerPrefs.SetInt(OwnedSkinPrefix + unlockedSkin.Id, 1);
         PlayerPrefs.SetString(EquippedSkinKey, unlockedSkin.Id);
+        PlayerPrefs.SetInt(LegendaryMissesKey, misses);
         PlayerPrefs.SetInt(CasesOpenedKey, (int)Math.Min(int.MaxValue, (long)CasesOpened + 1));
         BalloonDogMissions.OpenCase();
         PlayerPrefs.Save();
@@ -307,6 +344,20 @@ public static class BalloonDogEconomy
     public static bool TrySpendCoins(int amount) => TrySpend(CoinsKey, Coins, amount);
     public static bool TrySpendGems(int amount) => TrySpend(GemsKey, Gems, amount);
 
+    public static bool TryBuyCoins(int gemCost, int coinAmount)
+    {
+        if (gemCost <= 0 || coinAmount <= 0) return false;
+        int gems = Gems;
+        int coins = Coins;
+        if (gems < gemCost || coins > int.MaxValue - coinAmount) return false;
+
+        PlayerPrefs.SetInt(GemsKey, gems - gemCost);
+        PlayerPrefs.SetInt(CoinsKey, coins + coinAmount);
+        PlayerPrefs.Save();
+        Changed?.Invoke();
+        return true;
+    }
+
     private static bool TrySpend(string key, int balance, int amount)
     {
         if (amount < 0 || amount > balance) return false;
@@ -354,6 +405,7 @@ public static class BalloonDogEconomy
             PlayerPrefs.SetString(EquippedSkinKey, "classic");
             PlayerPrefs.DeleteKey("BalloonDog.SelectedSkin.V5");
             PlayerPrefs.SetInt(CasesOpenedKey, 0);
+            PlayerPrefs.DeleteKey(LegendaryMissesKey);
             PlayerPrefs.SetInt(CaseCollectionResetKey, 1);
             changed = true;
         }

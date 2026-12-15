@@ -138,7 +138,7 @@ public sealed class BalloonDogSkinSwitcher : MonoBehaviour
         // Each prefab is fitted to the starter at full air once. Apply the same
         // visible size ratio as the red dog without rescaling its fitted pose.
         float ratio = sizeController != null
-            ? sizeController.VisibleSizeMultiplier / Mathf.Max(.0001f, sizeController.MaximumSizeMultiplier)
+            ? sizeController.VisibleSizeRatio
             : 1f;
         skinRoot.localScale = Vector3.one * ratio;
     }
