@@ -42,7 +42,8 @@ public sealed class BalloonDogSettingsToggleVisualFix : MonoBehaviour
 
     private void Update()
     {
-        if (Time.unscaledTime < nextRefreshTime)
+        // Gameplay has its own live HUD. Menu styling can wait until the run pauses or ends.
+        if (Time.unscaledTime < nextRefreshTime || GameManager.Instance != null && GameManager.Instance.IsRunning)
         {
             return;
         }

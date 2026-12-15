@@ -49,6 +49,7 @@ public sealed class BalloonDogEndlessContact : MonoBehaviour
         if(IsPickup)
         {
             BalloonDogMissions.CollectBalloon();
+            AirRush.Play(transform.position, air.transform);
             air.AddAir(14);air.GetComponent<ScoreController>()?.AddBonus(100);
             air.GetComponent<ComboController>()?.RegisterSuccess(1,60);
             GameAudioController.PlayPickup();gameObject.SetActive(false);

@@ -15,6 +15,7 @@ public sealed partial class BalloonDogModernUI
     private GameObject missionsPopup;
     private RectTransform missionsWindow;
     private RectTransform missionsEntry;
+    private GameObject missionRewardDot;
     private CanvasGroup missionsPanelGroup;
     private Image missionsScrim;
     private Image missionsBubble;
@@ -41,6 +42,7 @@ public sealed partial class BalloonDogModernUI
         missionsMenuGroup = mainScreen.GetComponent<CanvasGroup>();
         if (missionsMenuGroup == null) missionsMenuGroup = mainScreen.AddComponent<CanvasGroup>();
         BuildMissionsEntry();
+        leaderboardOpen = false;
 
         RectTransform overlay = CreateRect("MissionsPopup",safeRoot);
         Stretch(overlay);
@@ -83,8 +85,8 @@ public sealed partial class BalloonDogModernUI
             Color.white,FontStyles.Normal,TextAlignmentOptions.Center);
         AddTextShadow(heading,new Color(0f,.36f,.68f,.35f),new Vector2(0f,-3f));
         BuildMissionClose();
-        dailyTab = CreateButton(missionsWindow,"DailyTab","DAILY",new Vector2(-211f,445f),new Vector2(402f,114f),Cyan,Color.white,()=>SetMissionsTab(false),48f);
-        normalTab = CreateButton(missionsWindow,"NormalTab","MISSIONS",new Vector2(211f,445f),new Vector2(402f,114f),Cyan,Color.white,()=>SetMissionsTab(true),48f);
+        dailyTab = CreateButton(missionsWindow,"DailyTab","DAILY",new Vector2(-211f,445f),new Vector2(402f,114f),Cyan,Color.white,()=>SelectPopupTab(false),48f);
+        normalTab = CreateButton(missionsWindow,"NormalTab","MISSIONS",new Vector2(211f,445f),new Vector2(402f,114f),Cyan,Color.white,()=>SelectPopupTab(true),48f);
         missionsTimer = CreateText(missionsWindow,"ResetTimer","",new Vector2(0f,337f),new Vector2(840f,56f),37f,
             new Color(.28f,.45f,.65f),FontStyles.Normal,TextAlignmentOptions.Center);
 
@@ -109,6 +111,7 @@ public sealed partial class BalloonDogModernUI
         missionsScroll.scrollSensitivity = 45f;
         missionsFooter = CreateText(missionsWindow,"PermanentHint",string.Empty,
             new Vector2(0f,-550f),new Vector2(860f,130f),36f,MissionInk,FontStyles.Normal,TextAlignmentOptions.Center);
+        BuildLeaderboard();
         missionsPopup.SetActive(false);
     }
 
@@ -125,26 +128,9 @@ public sealed partial class BalloonDogModernUI
 
     private void BuildMissionsEntry()
     {
-        missionsEntry = CreateRect("MainMissionsButton",mainScreen.transform);
-        SetRect(missionsEntry,Vector2.zero,new Vector2(128f,128f));
-        missionsEntry.anchorMin = missionsEntry.anchorMax = Vector2.one;
-        missionsEntry.anchoredPosition = new Vector2(-96f,-790f);
-        Image baseImage = missionsEntry.gameObject.AddComponent<Image>();
-        baseImage.sprite = GetCircleSprite();
-        baseImage.color = new Color(.02f,.34f,.72f);
-        AddGraphicShadow(baseImage,new Color(0f,.15f,.40f,.35f),new Vector2(0f,-7f));
-        Button entry = missionsEntry.gameObject.AddComponent<Button>();
-        entry.targetGraphic = baseImage;
-        entry.transition = Selectable.Transition.None;
-        entry.onClick.AddListener(ShowMissionsPopup);
-        entry.gameObject.AddComponent<MenuPressScale>();
-        MissionSurface(missionsEntry,"Rim",new Vector2(0f,2f),new Vector2(120f,120f),60f,
-            new Color(.70f,1f,1f),new Color(.05f,.68f,.99f));
-        MissionSurface(missionsEntry,"Face",new Vector2(0f,2f),new Vector2(108f,108f),54f,
-            new Color(.12f,.86f,1f),new Color(.02f,.40f,.95f));
-        Image shine = MissionSurface(missionsEntry,"Shine",new Vector2(-28f,39f),new Vector2(27f,7f),3.5f,
-            Color.white,new Color(.70f,1f,1f,.65f));
-        shine.rectTransform.localEulerAngles = new Vector3(0f,0f,27f);
+        missionsEntry = BuildSideButton("MainMissionsButton",false,ShowMissionsPopup);
+        leaderboardEntry = BuildSideButton("MainLeaderboardButton",true,ShowLeaderboard);
+        CreateResourceImage(leaderboardEntry,"Trophy","MenuRefresh/leaderboard",new Vector2(0f,5f),new Vector2(91f,91f));
         // A small checklist drawn with the same rounded shapes as the menu.
         MissionSurface(missionsEntry,"Clipboard",new Vector2(0f,-2f),new Vector2(47f,57f),10f,
             Color.white,new Color(.80f,.97f,1f));
@@ -158,15 +144,54 @@ public sealed partial class BalloonDogModernUI
             MissionSurface(missionsEntry,"TaskLine",new Vector2(6f,y),new Vector2(19f,5f),2.5f,
                 new Color(.12f,.70f,.99f),new Color(.03f,.51f,.92f));
         }
+        var dotBorder = CreateImage(missionsEntry, "MissionRewardAvailable",
+            new Vector2(44f, -44f), new Vector2(37f, 37f), Color.white, true);
+        AddGraphicShadow(dotBorder, new Color(0f, .21f, .31f, .55f), new Vector2(0f, -3f));
+        CreateImage(dotBorder.transform, "GreenDot", Vector2.zero, new Vector2(27f, 27f),
+            new Color(.16f, .89f, .36f), true);
+        missionRewardDot = dotBorder.gameObject;
+        RefreshMissionRewardDot();
+    }
+
+    private RectTransform BuildSideButton(string buttonName, bool left, UnityEngine.Events.UnityAction open)
+    {
+        var entryRect = CreateRect(buttonName,mainScreen.transform);
+        SetRect(entryRect,Vector2.zero,new Vector2(128f,128f));
+        entryRect.anchorMin = entryRect.anchorMax = new Vector2(left ? 0f : 1f,1f);
+        entryRect.anchoredPosition = new Vector2(left ? 96f : -96f,-790f);
+        Image baseImage = entryRect.gameObject.AddComponent<Image>();
+        baseImage.sprite = GetCircleSprite();
+        baseImage.color = new Color(.02f,.34f,.72f);
+        AddGraphicShadow(baseImage,new Color(0f,.15f,.40f,.35f),new Vector2(0f,-7f));
+        Button entry = entryRect.gameObject.AddComponent<Button>();
+        entry.targetGraphic = baseImage;
+        entry.transition = Selectable.Transition.None;
+        entry.onClick.AddListener(open);
+        entry.gameObject.AddComponent<MenuPressScale>();
+        MissionSurface(entryRect,"Rim",new Vector2(0f,2f),new Vector2(120f,120f),60f,
+            new Color(.70f,1f,1f),new Color(.05f,.68f,.99f));
+        MissionSurface(entryRect,"Face",new Vector2(0f,2f),new Vector2(108f,108f),54f,
+            new Color(.12f,.86f,1f),new Color(.02f,.40f,.95f));
+        Image shine = MissionSurface(entryRect,"Shine",new Vector2(-28f,39f),new Vector2(27f,7f),3.5f,
+            Color.white,new Color(.70f,1f,1f,.65f));
+        shine.rectTransform.localEulerAngles = new Vector3(0f,0f,27f);
+        return entryRect;
     }
 
     private void ShowMissionsPopup()
     {
         BalloonDogMissions.EnsureDay();
+        OpenSidePopup(false);
+    }
+
+    private void OpenSidePopup(bool leaderboard)
+    {
+        leaderboardOpen = leaderboard;
         missionsPopup.transform.SetAsLastSibling();
         missionsPopup.SetActive(true);
         missionsMenuGroup.interactable = false;
-        SetMissionsTab(false);
+        ConfigurePopup(leaderboard);
+        SelectPopupTab(false);
         if (Application.isPlaying) BeginMissionsTransition(true);
         else
         {
@@ -186,6 +211,7 @@ public sealed partial class BalloonDogModernUI
     {
         if (missionsTransition != null) StopCoroutine(missionsTransition);
         missionsTransition = null;
+        boardRequest++;
         missionsReveal = 0f;
         SetActive(missionsPopup,false);
         if (missionsMenuGroup != null) missionsMenuGroup.interactable = true;
@@ -224,7 +250,8 @@ public sealed partial class BalloonDogModernUI
         float width = safeRoot.rect.width, height = safeRoot.rect.height;
         float scale = Mathf.Max(.1f,Mathf.Min(1f,Mathf.Min(width/1000f,height/1580f)));
         var overlay = (RectTransform)missionsPopup.transform;
-        Vector3 buttonCenter = missionsEntry.TransformPoint(missionsEntry.rect.center);
+        var originButton = leaderboardOpen ? leaderboardEntry : missionsEntry;
+        Vector3 buttonCenter = originButton.TransformPoint(originButton.rect.center);
         Vector2 origin = (Vector2)overlay.InverseTransformPoint(buttonCenter) - overlay.rect.center;
         float travel = Mathf.SmoothStep(0f,1f,missionsReveal);
         missionsWindow.anchoredPosition = Vector2.LerpUnclamped(origin,Vector2.zero,travel);
@@ -275,11 +302,28 @@ public sealed partial class BalloonDogModernUI
         missionsTimer.text = BalloonDogLanguage.Format("Resets in {0}",
             string.Format("{0:00}:{1:00}:{2:00}", Math.Max(0,(int)remaining.TotalHours), Math.Max(0,remaining.Minutes), Math.Max(0,remaining.Seconds)));
     }
+    private void RefreshMissionRewardDot()
+    {
+        var state = BalloonDogMissions.Progress;
+        int scale = BalloonDogMissions.Scale;
+        int ownedSkins = BalloonDogMissions.OwnedSkins;
+        bool ready = state.CanClaimBonus;
+        for (int slot = 0; !ready && slot < 3; slot++)
+            ready = state.CanClaimDaily(slot, scale);
+        for (int id = 0; !ready && id < state.Stages.Length; id++)
+            ready = state.CanClaimNormal(id, ownedSkins, scale);
+        if (missionRewardDot.activeSelf != ready)
+            missionRewardDot.SetActive(ready);
+    }
+
     private void UpdateMissionsPopup()
     {
-        if (missionsPopup == null || !missionsPopup.activeSelf || Time.unscaledTime < missionsNextUpdate) return;
+        if (missionsPopup == null || (!missionsPopup.activeSelf && !missionsEntry.gameObject.activeInHierarchy)
+            || Time.unscaledTime < missionsNextUpdate) return;
         missionsNextUpdate = Time.unscaledTime+.5f;
-        BalloonDogMissions.EnsureDay();
+        RefreshMissionRewardDot();
+        if (!missionsPopup.activeSelf) return;
+        if (leaderboardOpen) { FitMissionsWindow(); UpdateBoardTimer(); return; }
         if (missionsDisplayedDay != BalloonDogMissions.Progress.Day)
         {
             resetMissionScroll = true;
@@ -313,6 +357,7 @@ public sealed partial class BalloonDogModernUI
         // Claims preserve a permanent list's scroll position; switching tabs starts at the first row.
         missionsList.anchoredPosition = new Vector2(0f,Mathf.Clamp(previousOffset,0f,Mathf.Max(0f,height-MissionViewportHeight)));
         resetMissionScroll = false;
+        RefreshMissionRewardDot();
         RefreshMissionsTimer();
         missionsNextUpdate = 0f;
     }

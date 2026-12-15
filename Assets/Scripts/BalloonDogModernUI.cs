@@ -211,6 +211,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
 
     private IEnumerator RebuildForCurrentScene()
     {
+        pauseWhenRunning = false;
         IsReady = false;
         PreparedScene = default;
         // The lightweight boot scene has no game UI to construct.
@@ -343,9 +344,62 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         gemAdGeneration++;
     }
 
+    private bool pauseWhenRunning;
+
+    private void OnApplicationPause(bool paused)
+    {
+        if (paused) RequestBackgroundPause();
+    }
+
+    private void OnApplicationFocus(bool focused)
+    {
+        if (!focused) RequestBackgroundPause();
+    }
+
+    private void RequestBackgroundPause()
+    {
+        if (!IsReady || gameManager == null || gameManager.IsGameOver) return;
+        // A launch, countdown or resume animation can still own the clock.
+        if (menuLaunchInProgress || gameplayOverlay.activeInHierarchy ||
+            (pauseScreen.activeInHierarchy && pauseActionInProgress))
+        {
+            pauseWhenRunning = true;
+            ApplyBackgroundPause();
+        }
+    }
+
+    private void ApplyBackgroundPause()
+    {
+        if (!pauseWhenRunning || pauseActionInProgress || !gameplayOverlay.activeInHierarchy ||
+            gameManager == null || !gameManager.IsRunning) return;
+        pauseWhenRunning = false;
+        PauseGame();
+    }
+
+    private void HandleBack()
+    {
+        if (!IsReady || BalloonDogSceneFlow.IsBusy || menuLaunchInProgress || pauseActionInProgress) return;
+        if (missionsPopup != null && missionsPopup.activeInHierarchy) CloseMissionsPopup();
+        else if (currencyStoreOpen) ReturnFromCurrencyPacks();
+        else if (privacyScreen.activeInHierarchy) ShowSettingsFromPrivacy();
+        else if (settingsScreen.activeInHierarchy)
+        {
+            if (languageContent != null && languageContent.activeInHierarchy) ShowLanguages(false);
+            else CloseSettings();
+        }
+        else if (marketScreen.activeInHierarchy || skinsScreen.activeInHierarchy) ShowMainScreen();
+        else if (pauseScreen.activeInHierarchy) ResumeGame();
+        else if (resultScreen.activeInHierarchy) ReturnFromResult();
+        else if (gameplayOverlay.activeInHierarchy) PauseGame();
+        else if (mainScreen.activeInHierarchy) Application.Quit();
+    }
+
     private void Update()
     {
         if (!IsReady) return;
+        var keyboard = UnityEngine.InputSystem.Keyboard.current;
+        if (pauseWhenRunning) ApplyBackgroundPause();
+        else if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame) HandleBack();
         while (resultAdCallbacks.TryDequeue(out System.Action adCallback)) adCallback();
         if (gameManager == null)
         {
@@ -378,6 +432,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
 
         RefreshGameplayStats();
         UpdateMissionsPopup();
+        BalloonDogScores.Tick();
         UpdateToast();
     }
 
@@ -790,6 +845,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             return null;
 
         texture.name = textureName;
+        texture.wrapMode = TextureWrapMode.Clamp;
         texture.filterMode = FilterMode.Bilinear;
         Sprite sprite = Sprite.Create(texture,
             new Rect(0f, 0f, texture.width, texture.height),
@@ -1680,7 +1736,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         shield.preserveAspect = true;
         shield.raycastTarget = false;
         TMP_Text heading = CreatePauseText(card, "PrivacyHeading",
-            "YOUR DATA STAYS\nON THIS DEVICE", new Vector2(0f, 425f),
+            "YOUR DATA", new Vector2(0f, 425f),
             new Vector2(820f, 145f), 52f, new Color(1f, 0.98f, 0.82f, 1f),
             TextAlignmentOptions.Center);
         AddTextShadow(heading, new Color(0.02f, 0.24f, 0.55f, 0.45f), new Vector2(0f, -4f));
@@ -1691,16 +1747,14 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             new Vector2(0f, 225f), new Vector2(800f, 200f));
         CreatePrivacyDivider(card, 105f);
         CreatePrivacyParagraph(card, "PrivacyServices",
-            "The game does not require an account and this release contains no " +
-            "advertising, analytics, cloud save, location, microphone, camera or " +
-            "in-app purchase service.",
+            "Leaderboards use a Unity guest ID. Joining shares your nickname, score and skin publicly. Run time and distance are sent to validate scores.",
             new Vector2(0f, -40f), new Vector2(800f, 250f));
         CreatePrivacyDivider(card, -185f);
         CreatePrivacyParagraph(card, "PrivacyDeletion",
             "Deleting the app or clearing its local data may remove your saved progress.",
             new Vector2(0f, -340f), new Vector2(800f, 270f));
         CreatePauseText(card, "PrivacyNoticeDate",
-            "Privacy notice • Updated December 12, 2026", new Vector2(0f, -515f),
+            "Privacy notice • Updated December 15, 2026", new Vector2(0f, -515f),
             new Vector2(820f, 55f), 25f, Color.white, TextAlignmentOptions.Center);
         // Keep this name for the Android back-button handler.
         CreatePauseActionButton(card, "PrivacyBackButton", "GOT IT", null, "SettingsUI/Mint",
@@ -2518,7 +2572,8 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         // Button state tinting remain unchanged.
         foreach (Shadow shadow in button.GetComponents<Shadow>())
         {
-            Destroy(shadow);
+            if (Application.isPlaying) Destroy(shadow);
+            else DestroyImmediate(shadow);
         }
 
         TMP_Text text = button.GetComponentInChildren<TMP_Text>(true);
@@ -3237,6 +3292,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         GameAudioController.SetPaused(false);
         Time.timeScale = 1f;
         pauseActionInProgress = false;
+        ApplyBackgroundPause();
     }
 
     private void RestartGame()
@@ -3341,6 +3397,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
 
     private void ShowMainScreen()
     {
+        pauseWhenRunning = false;
         pauseActionInProgress = false;
         GameAudioController.SetPaused(false);
         menuController ??= FindAnyObjectByType<MainMenuController>();
@@ -4212,7 +4269,8 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
 
         foreach (Shadow shadow in button.GetComponents<Shadow>())
         {
-            Destroy(shadow);
+            if (Application.isPlaying) Destroy(shadow);
+            else DestroyImmediate(shadow);
         }
     }
 

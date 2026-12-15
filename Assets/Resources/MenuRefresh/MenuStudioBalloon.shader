@@ -44,7 +44,12 @@ Shader "BalloonDog/MenuStudioBalloon"
                 half3 key = normalize(half3(-.6, .9, -.7));
                 half3 fill = normalize(half3(.8, .4, .5));
                 half3 baseColor = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).rgb * _BaseColor.rgb;
-                half diffuse = .50 + .42 * saturate(dot(n, key)) + .20 * saturate(dot(n, fill));
+                // Broad studio lighting keeps dark materials readable at card size.
+                half diffuse = .78 + .36 * saturate(dot(n, key)) + .16 * saturate(dot(n, fill));
+                half brightness = max(baseColor.r, max(baseColor.g, baseColor.b));
+                half shadowLift = 1 - smoothstep(.03, .36, brightness);
+                half frontFill = .026 + .065 * saturate(dot(n, v));
+                baseColor += shadowLift * frontFill * half3(.85, .92, 1);
                 half specular = pow(saturate(dot(n, normalize(key + v))), 90) * .95;
                 half softbox = pow(saturate(dot(n, normalize(fill + v))), 40) * .30;
                 half rim = pow(1 - saturate(dot(n, v)), 4) * .28;

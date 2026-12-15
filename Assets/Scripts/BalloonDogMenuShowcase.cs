@@ -246,7 +246,7 @@ public sealed class BalloonDogMenuShowcase : MonoBehaviour
             if (source is SkinnedMeshRenderer skinned)
             {
                 mesh = new Mesh { name = "MenuSkinSnapshot" };
-                skinned.BakeMesh(mesh);
+                skinned.BakeMesh(mesh, true);
                 bakedMeshes.Add(mesh);
             }
             else if (source.TryGetComponent(out MeshFilter filter))

@@ -108,6 +108,8 @@ public sealed class BalloonDogSkinSizeTests
     private void Tick()
     {
         Call(switcher, "LateUpdate");
+        // The locomotion pass grounds the visible pose after the switcher scales it.
+        Call(switcher, "AlignVisibleFeet", float.PositiveInfinity, 0f);
         Physics.SyncTransforms();
     }
 
@@ -128,7 +130,7 @@ public sealed class BalloonDogSkinSizeTests
 
     private void AssertFeetGrounded(GameObject instance)
     {
-        Assert.That(GeometryBounds(instance).min.y, Is.EqualTo(capsule.bounds.min.y + .03f).Within(.002f));
+        Assert.That(GeometryBounds(instance).min.y, Is.EqualTo(capsule.bounds.min.y + .01f).Within(.002f));
     }
 
     [TestCaseSource(nameof(ModelSkins))]
@@ -151,10 +153,13 @@ public sealed class BalloonDogSkinSizeTests
             Assert.That(Vector3.Distance(GeometryBounds(instance).size, expected), Is.LessThan(.005f), id);
             AssertFeetGrounded(instance);
             Vector3 stablePosition = skinRoot.position;
+            Vector3 groundedPosition = instance.transform.localPosition;
             for (int frame = 0; frame < 5; frame++) Tick();
             Assert.That(Vector3.Distance(skinRoot.position, stablePosition), Is.LessThan(.002f));
             Assert.That(instance.transform.localScale, Is.EqualTo(fittedScale));
-            Assert.That(instance.transform.localPosition, Is.EqualTo(fittedPosition));
+            Assert.That(Vector3.Distance(instance.transform.localPosition, groundedPosition), Is.LessThan(.002f));
+            if (airAmount == 1f)
+                Assert.That(Vector3.Distance(instance.transform.localPosition, fittedPosition), Is.LessThan(.002f));
             Assert.That(instance.transform.localRotation, Is.EqualTo(fittedRotation));
         }
     }

@@ -145,7 +145,7 @@ public sealed class BalloonDogCourseTests
     public IEnumerator DeathShowsContinueBeforeFinalResultAndExpiresOnce()
     {
         EditorSceneManager.OpenScene("Assets/Scenes/Boot.unity", OpenSceneMode.Single);
-        yield return new EnterPlayMode();
+        yield return BalloonDogSceneFlowTestUtility.EnterOfflinePlay();
         yield return WaitForPlayableScene();
         Component manager = UnityEngine.Object.FindAnyObjectByType(RuntimeType("GameManager")) as Component;
         Type type = manager.GetType();
@@ -194,7 +194,7 @@ public sealed class BalloonDogCourseTests
     public IEnumerator DeathShowsContinueWithoutProviderAndExpiresWithoutReviving()
     {
         EditorSceneManager.OpenScene("Assets/Scenes/Boot.unity", OpenSceneMode.Single);
-        yield return new EnterPlayMode();
+        yield return BalloonDogSceneFlowTestUtility.EnterOfflinePlay();
         yield return WaitForPlayableScene();
         Type promptType = RuntimeType("BalloonDogContinuePrompt");
         promptType.GetField("ShowRewardedAd").SetValue(null, null);
@@ -218,7 +218,7 @@ public sealed class BalloonDogCourseTests
     public IEnumerator RewardCallbackAloneCanResumeAndFailurePreservesRemainingTime()
     {
         EditorSceneManager.OpenScene("Assets/Scenes/Boot.unity", OpenSceneMode.Single);
-        yield return new EnterPlayMode();
+        yield return BalloonDogSceneFlowTestUtility.EnterOfflinePlay();
         yield return WaitForPlayableScene();
         Component manager = UnityEngine.Object.FindAnyObjectByType(RuntimeType("GameManager")) as Component;
         Type type = manager.GetType();

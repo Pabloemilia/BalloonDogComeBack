@@ -11,6 +11,12 @@ using UnityEngine.UI;
 
 public static class BalloonDogSceneFlowTestUtility
 {
+    public static EnterPlayMode EnterOfflinePlay()
+    {
+        SessionState.SetBool("BalloonDog.Tests.OfflinePlay", true);
+        return new EnterPlayMode();
+    }
+
     public static IEnumerator WaitForReady()
     {
         Type flow = Type.GetType("BalloonDogSceneFlow, Assembly-CSharp", true);
@@ -65,10 +71,51 @@ public sealed class BalloonDogSceneFlowTests
     }
 
     [UnityTest]
+    public IEnumerator BackDismissesMissionsAndBackgroundPauseRequiresExplicitResume()
+    {
+        EditorSceneManager.OpenScene("Assets/Scenes/Game.unity", OpenSceneMode.Single);
+        yield return BalloonDogSceneFlowTestUtility.EnterOfflinePlay();
+        yield return BalloonDogSceneFlowTestUtility.WaitForReady();
+        var ui = (Component)UnityEngine.Object.FindAnyObjectByType(Runtime("BalloonDogModernUI"));
+        void Back() => Call(ui.GetType(), ui, "HandleBack");
+        void Pause(bool value) => Call(ui.GetType(), ui, "OnApplicationPause", value);
+        Pause(true);
+        Pause(false);
+        Assert.That(GameObject.Find("ModernMainScreen"), Is.Not.Null);
+        GameObject.Find("MainMissionsButton").GetComponent<Button>().onClick.Invoke();
+        Assert.That(GameObject.Find("MissionsPopup"), Is.Not.Null);
+        yield return null;
+        Back();
+        float deadline = Time.realtimeSinceStartup + 4f;
+        while (GameObject.Find("MissionsPopup") != null && Time.realtimeSinceStartup < deadline) yield return null;
+        Assert.That(GameObject.Find("MissionsPopup"), Is.Null);
+        Assert.That(GameObject.Find("ModernMainScreen"), Is.Not.Null);
+        Call(ui.GetType(), ui, "StartGame");
+        deadline = Time.realtimeSinceStartup + 9f;
+        while (Time.timeScale == 0 && Time.realtimeSinceStartup < deadline) yield return null;
+        Assert.That(Time.timeScale, Is.Positive);
+        Back();
+        Assert.That(GameObject.Find("ModernPauseScreen"), Is.Not.Null);
+        Assert.That(Time.timeScale, Is.Zero);
+        Back();
+        deadline = Time.realtimeSinceStartup + 4f;
+        while (Time.timeScale == 0 && Time.realtimeSinceStartup < deadline) yield return null;
+        Assert.That(Time.timeScale, Is.Positive);
+        Pause(true);
+        Call(ui.GetType(), ui, "OnApplicationFocus", false);
+        Pause(false);
+        Call(ui.GetType(), ui, "OnApplicationFocus", true);
+        Assert.That(Time.timeScale, Is.Zero);
+        Assert.That(GameObject.Find("ModernPauseScreen"), Is.Not.Null);
+        Assert.That(GameObject.Find("ModernGameplayOverlay"), Is.Null);
+        yield return new ExitPlayMode();
+    }
+
+    [UnityTest]
     public IEnumerator BootPresentsRealArtworkAndCompletesOnlyAfterRuntimeSetup()
     {
         EditorSceneManager.OpenScene("Assets/Scenes/Boot.unity", OpenSceneMode.Single);
-        yield return new EnterPlayMode();
+        yield return BalloonDogSceneFlowTestUtility.EnterOfflinePlay();
         bool sawArt = false;
         float lastProgress = 0f;
         for (int frame = 0; frame < 1200 && Busy; frame++)
@@ -103,7 +150,7 @@ public sealed class BalloonDogSceneFlowTests
     public IEnumerator PlayButtonGroundsClassicBeforeTheWorldCameraIsRevealed()
     {
         EditorSceneManager.OpenScene("Assets/Scenes/Boot.unity", OpenSceneMode.Single);
-        yield return new EnterPlayMode();
+        yield return BalloonDogSceneFlowTestUtility.EnterOfflinePlay();
         float deadline = Time.realtimeSinceStartup + 65f;
         while ((Busy || GameObject.Find("ModernMainScreen") == null) && Time.realtimeSinceStartup < deadline)
             yield return null;
@@ -152,7 +199,7 @@ public sealed class BalloonDogSceneFlowTests
     public IEnumerator PausedDeathToMenuFadesBeforeReloadAndDoesNotDuplicateTheFlow()
     {
         EditorSceneManager.OpenScene("Assets/Scenes/Game.unity", OpenSceneMode.Single);
-        yield return new EnterPlayMode();
+        yield return BalloonDogSceneFlowTestUtility.EnterOfflinePlay();
         yield return BalloonDogSceneFlowTestUtility.WaitForReady();
         Component manager = UnityEngine.Object.FindAnyObjectByType(Runtime("GameManager")) as Component;
         Call(manager.GetType(), manager, "TriggerGameOver", "TRANSITION TEST");
@@ -196,7 +243,7 @@ public sealed class BalloonDogSceneFlowTests
     public IEnumerator ReplayDefersItsCountdownUntilTheCoverIsGone()
     {
         EditorSceneManager.OpenScene("Assets/Scenes/Game.unity", OpenSceneMode.Single);
-        yield return new EnterPlayMode();
+        yield return BalloonDogSceneFlowTestUtility.EnterOfflinePlay();
         yield return BalloonDogSceneFlowTestUtility.WaitForReady();
         Component manager = UnityEngine.Object.FindAnyObjectByType(Runtime("GameManager")) as Component;
         Call(manager.GetType(), manager, "RestartGame");
@@ -215,8 +262,18 @@ public sealed class BalloonDogSceneFlowTests
         }
         Assert.That(Busy, Is.False);
         Assert.That(observedPreparedReplay, Is.True);
-        yield return null;
-        Assert.That((bool)Runtime("MainMenuController").GetProperty("StartImmediatelyOnNextSceneLoad").GetValue(null), Is.False);
+        // MainMenuController.Start resumes on the next player frame. EditMode
+        // may advance the test several times before that frame actually runs.
+        var replay = Runtime("MainMenuController").GetProperty("StartImmediatelyOnNextSceneLoad");
+        int uncoveredFrame = Time.frameCount;
+        double deadline = EditorApplication.timeSinceStartup + 5;
+        while ((bool)replay.GetValue(null) && Time.frameCount - uncoveredFrame < 2 &&
+               EditorApplication.timeSinceStartup < deadline) yield return null;
+        Assert.That((bool)replay.GetValue(null), Is.False);
+        var activeCountdown = UnityEngine.Object.FindAnyObjectByType(Runtime("StartCountdownController"));
+        Assert.That(activeCountdown, Is.Not.Null);
+        Assert.That((bool)activeCountdown.GetType().GetField("running",
+            BindingFlags.Instance | BindingFlags.NonPublic).GetValue(activeCountdown), Is.True);
         Assert.That(GameObject.Find("ModernMainScreen"), Is.Null);
         yield return new ExitPlayMode();
     }

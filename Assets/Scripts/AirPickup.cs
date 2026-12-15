@@ -21,6 +21,8 @@ public sealed class AirPickup : MonoBehaviour
     }
 
 
+    private void Start() => ScarletAirVisual.Attach(gameObject, .72f, false);
+
     public void MoveAnimatedBaseTowards(Vector3 target, float maxDistanceDelta)
     {
         startPosition = Vector3.MoveTowards(startPosition, target, Mathf.Max(0f, maxDistanceDelta));
@@ -64,6 +66,7 @@ public sealed class AirPickup : MonoBehaviour
         collected = true;
         BalloonDogMissions.CollectBalloon();
         airController.AddAir(airAmount);
+        AirRush.Play(transform.position, airController.transform);
 
         ScoreController scoreController =
             other.GetComponentInParent<ScoreController>();

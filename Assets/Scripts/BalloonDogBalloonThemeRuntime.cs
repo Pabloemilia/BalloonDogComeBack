@@ -57,7 +57,8 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
 
     private void Update()
     {
-        if (Time.unscaledTime < nextRefreshTime)
+        // Gameplay has its own live HUD. Menu styling can wait until the run pauses or ends.
+        if (Time.unscaledTime < nextRefreshTime || GameManager.Instance != null && GameManager.Instance.IsRunning)
         {
             return;
         }
@@ -88,13 +89,32 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
 
     }
 
+    // Share a single lookup across this pass, including inactive panels.
+    private static readonly Dictionary<string, GameObject> sceneObjects = new();
+    private static bool refreshing;
+
     private void RefreshNow()
     {
-        RefreshMainMenu();
-        FixSecondaryScreens();
-        FixPauseScreen();
-        FixGameplayHud();
-        FixResultScreen();
+        if (refreshing) return;
+        refreshing = true;
+        try
+        {
+            foreach (Transform item in Resources.FindObjectsOfTypeAll<Transform>())
+            {
+                if (item != null && item.gameObject.scene.IsValid())
+                    sceneObjects.TryAdd(item.name, item.gameObject);
+            }
+            RefreshMainMenu();
+            FixSecondaryScreens();
+            FixPauseScreen();
+            FixGameplayHud();
+            FixResultScreen();
+        }
+        finally
+        {
+            sceneObjects.Clear();
+            refreshing = false;
+        }
     }
 
     private static void FixPauseScreen()
@@ -1626,6 +1646,9 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
 
     private static GameObject FindSceneObject(string objectName)
     {
+        if (refreshing)
+            return sceneObjects.TryGetValue(objectName, out var found) ? found : null;
+
         foreach (Transform transform in Resources.FindObjectsOfTypeAll<Transform>())
         {
             if (transform != null && transform.name == objectName && transform.gameObject.scene.IsValid())

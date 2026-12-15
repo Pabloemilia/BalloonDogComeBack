@@ -33,6 +33,17 @@ public sealed class BalloonDogCollectionStudio : MonoBehaviour
         MarkDirty();
     }
 
+    // A leaderboard reuses five scrolling slots and one pinned player slot.
+    public bool PublicProfiles { get; set; }
+
+    public void SetProfile(int slot, string skinId)
+    {
+        if (entries[slot].SkinId == skinId) return;
+        entries[slot].SkinId = skinId;
+        entries[slot].Picture.color = Color.clear;
+        MarkDirty();
+    }
+
     public void SetPage(int value)
     {
         value = Mathf.Max(0, value);
@@ -105,6 +116,7 @@ public sealed class BalloonDogCollectionStudio : MonoBehaviour
             int index = page * 6 + slot;
             if (index >= entries.Count) break;
             Entry entry = entries[index];
+            if (string.IsNullOrEmpty(entry.SkinId)) continue;
             GameObject source = switcher.GetSkinPreviewSource(entry.SkinId);
             if (source == null)
             {
@@ -125,7 +137,7 @@ public sealed class BalloonDogCollectionStudio : MonoBehaviour
         frame.SetParent(models.transform, false);
         frame.localPosition = new Vector3((slot % 2 - .5f) * 6f, (1 - slot / 2) * 3.5f, 0f);
         frame.localRotation = Quaternion.Euler(8f, 145f, 0f);
-        bool owned = BalloonDogEconomy.IsOwned(skinId);
+        bool owned = PublicProfiles || BalloonDogEconomy.IsOwned(skinId);
         Transform visual = CopyVisual(source.transform, frame, owned, skinId);
         if (skinId == "classic")
             switcher.ApplyStarterPreviewPose(visual);
@@ -163,7 +175,7 @@ public sealed class BalloonDogCollectionStudio : MonoBehaviour
             if (renderer is SkinnedMeshRenderer skinned)
             {
                 mesh = new Mesh { name = "CollectionSkinSnapshot" };
-                skinned.BakeMesh(mesh);
+                skinned.BakeMesh(mesh, true);
                 bakedMeshes.Add(mesh);
             }
             else if (source.TryGetComponent(out MeshFilter filter)) mesh = switcher.GetPreviewMesh(filter);

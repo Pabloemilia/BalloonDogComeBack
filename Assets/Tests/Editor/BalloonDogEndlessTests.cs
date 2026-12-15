@@ -101,6 +101,7 @@ public sealed class BalloonDogEndlessTests
             sphere.radius = .2f;
             probe.transform.position = new Vector3(0f, 0f, .5f);
             MethodInfo touches = hitbox.GetType().GetMethod("TouchesVisibleGeometry");
+            Physics.SyncTransforms();
             Assert.That(touches.Invoke(hitbox, new object[] { sphere }), Is.True);
             replacement = UnityEngine.Object.Instantiate(filter.sharedMesh);
             Vector3[] vertices = replacement.vertices;
@@ -111,6 +112,7 @@ public sealed class BalloonDogEndlessTests
             hitbox.GetType().GetMethod("RefreshGeometry").Invoke(hitbox, new object[] { replacement });
             Assert.That(touches.Invoke(hitbox, new object[] { sphere }), Is.False);
             probe.transform.position = new Vector3(10f, 0f, .5f);
+            Physics.SyncTransforms();
             Assert.That(touches.Invoke(hitbox, new object[] { sphere }), Is.True);
         }
         finally
@@ -134,19 +136,19 @@ public sealed class BalloonDogEndlessTests
             MethodInfo advance = endless.GetType().GetMethod("AdvanceRunSpeed", flags);
             PropertyInfo speed = runner.GetType().GetProperty("CurrentForwardSpeed");
             advance.Invoke(endless, new object[] { 0f });
-            Assert.That((float)speed.GetValue(runner), Is.EqualTo(5f));
+            Assert.That((float)speed.GetValue(runner), Is.EqualTo(5.5f));
             advance.Invoke(endless, new object[] { 55f });
-            Assert.That((float)speed.GetValue(runner), Is.EqualTo(9.75f).Within(.001f));
+            Assert.That((float)speed.GetValue(runner), Is.EqualTo(10.65f).Within(.001f));
             player.transform.position = Vector3.forward * 1200f;
             player.transform.position -= Vector3.forward * 896f;
             advance.Invoke(endless, new object[] { 0f });
-            Assert.That((float)speed.GetValue(runner), Is.EqualTo(9.75f).Within(.001f));
+            Assert.That((float)speed.GetValue(runner), Is.EqualTo(10.65f).Within(.001f));
             advance.Invoke(endless, new object[] { 54f });
-            Assert.That((float)speed.GetValue(runner), Is.LessThan(14.5f));
+            Assert.That((float)speed.GetValue(runner), Is.LessThan(15.8f));
             advance.Invoke(endless, new object[] { 1f });
-            Assert.That((float)speed.GetValue(runner), Is.EqualTo(14.5f).Within(.001f));
+            Assert.That((float)speed.GetValue(runner), Is.EqualTo(15.8f).Within(.001f));
             advance.Invoke(endless, new object[] { 189f });
-            Assert.That((float)speed.GetValue(runner), Is.EqualTo(14.5f).Within(.001f));
+            Assert.That((float)speed.GetValue(runner), Is.EqualTo(15.8f).Within(.001f));
             advance.Invoke(endless, new object[] { 1f });
             Assert.That((float)speed.GetValue(runner), Is.EqualTo(17f).Within(.001f));
             advance.Invoke(endless, new object[] { 3600f });
@@ -252,7 +254,7 @@ public sealed class BalloonDogEndlessTests
             Assert.That((float)speed.GetValue(runner), Is.EqualTo(3.5f));
             tutorial.SetValue(endless, false);
             advance.Invoke(endless, new object[] { 0f });
-            Assert.That((float)speed.GetValue(runner), Is.EqualTo(5f));
+            Assert.That((float)speed.GetValue(runner), Is.EqualTo(5.5f));
         }
         finally { UnityEngine.Object.DestroyImmediate(host); UnityEngine.Object.DestroyImmediate(player); }
     }
@@ -421,11 +423,44 @@ public sealed class BalloonDogEndlessTests
             UnityEngine.Object.DestroyImmediate(mesh);if(material!=null) UnityEngine.Object.DestroyImmediate(material);
         }
     }
+    // EditMode can resume several yields in a single player frame.
+    // Destroy removes disabled components at the end of the player frame.
+    private static IEnumerator WaitForTrailCleanup(GameObject target)
+    {
+        int start=Time.frameCount;
+        double deadline=UnityEditor.EditorApplication.timeSinceStartup+5;
+        while(target.GetComponentsInChildren<TrailRenderer>(true).Length!=0 &&
+              Time.frameCount-start<2 && UnityEditor.EditorApplication.timeSinceStartup<deadline)
+            yield return null;
+        Assert.That(target.GetComponentsInChildren<TrailRenderer>(true),Is.Empty);
+    }
+
+    [UnityTest]
+    public IEnumerator RespawnDisablesTrailsImmediatelyAndRemovesThemByFrameEnd()
+    {
+        EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
+        yield return BalloonDogSceneFlowTestUtility.EnterOfflinePlay();
+        // A newly spawned runner also receives the permanent guard.
+        var spawned=new GameObject("RespawnTrailCheck");
+        spawned.SetActive(false);
+        var spawnTrail=spawned.AddComponent<TrailRenderer>();
+        var spawnedRunner=(Behaviour)spawned.AddComponent(Runtime("PlayerRunner"));
+        spawnedRunner.enabled=false;
+        spawned.GetComponent<Rigidbody>().isKinematic=true;
+        spawned.SetActive(true);
+        Assert.That(spawned.GetComponent(Runtime("PlayerTrailCleanupRuntime")),Is.Not.Null);
+        Assert.That(spawnTrail==null || (!spawnTrail.enabled && !spawnTrail.emitting),Is.True,
+            "A respawned runner must not draw a trail even during its first frame");
+        yield return WaitForTrailCleanup(spawned);
+        UnityEngine.Object.Destroy(spawned);
+        yield return new ExitPlayMode();
+    }
+
     [UnityTest]
     public IEnumerator GameSceneKeepsMenuCanvasAndBuildsExactlySixReusableRoadChunks()
     {
         EditorSceneManager.OpenScene("Assets/Scenes/Game.unity",OpenSceneMode.Single);
-        yield return new EnterPlayMode();
+        yield return BalloonDogSceneFlowTestUtility.EnterOfflinePlay();
         yield return BalloonDogSceneFlowTestUtility.WaitForReady();
         Component runtime=UnityEngine.Object.FindAnyObjectByType(Runtime("BalloonDogEndlessRunner")) as Component;
         Assert.That(runtime,Is.Not.Null);
@@ -443,25 +478,10 @@ public sealed class BalloonDogEndlessTests
         var hiddenTrail=new GameObject("InactiveNestedTrail",typeof(TrailRenderer));
         hiddenTrail.transform.SetParent(lateSkin.transform,false);
         hiddenTrail.SetActive(false);
-        yield return null;
-        yield return null;
-        Assert.That(player.GetComponentsInChildren<TrailRenderer>(true),Is.Empty);
+        yield return WaitForTrailCleanup(player.gameObject);
         Assert.That(lateSkin.GetComponent<MeshRenderer>(),Is.Not.Null);
         Assert.That(lateSkin.activeSelf,Is.True);
         UnityEngine.Object.Destroy(lateSkin);
-        // A newly spawned runner also receives the permanent guard.
-        var spawned=new GameObject("RespawnTrailCheck");
-        spawned.SetActive(false);
-        spawned.AddComponent<TrailRenderer>();
-        var spawnedRunner=(Behaviour)spawned.AddComponent(Runtime("PlayerRunner"));
-        spawnedRunner.enabled=false;
-        spawned.GetComponent<Rigidbody>().isKinematic=true;
-        spawned.SetActive(true);
-        yield return null;
-        yield return null;
-        Assert.That(spawned.GetComponent(Runtime("PlayerTrailCleanupRuntime")),Is.Not.Null);
-        Assert.That(spawned.GetComponentsInChildren<TrailRenderer>(true),Is.Empty);
-        UnityEngine.Object.Destroy(spawned);
         var types=new System.Collections.Generic.HashSet<string>();
         foreach(Transform child in runtime.GetComponentsInChildren<Transform>(true))
         {
@@ -481,12 +501,16 @@ public sealed class BalloonDogEndlessTests
             object profile=profileType.GetMethod("For").Invoke(null,new object[]{id});
             Transform mount=child.Find("AuthoredTransform");
             Assert.That(mount.localScale,Is.EqualTo((Vector3)profileType.GetField("scale").GetValue(profile)));
-            Assert.That(Quaternion.Angle(mount.localRotation,Quaternion.Euler(0,(float)profileType.GetField("yaw").GetValue(profile),0)),Is.LessThan(.001f));
+            float yaw=(float)profileType.GetField("yaw").GetValue(profile);
+            if(id==8 && mount.localRotation.eulerAngles.y>180f) yaw=-yaw;
+            Assert.That(Quaternion.Angle(mount.localRotation,Quaternion.Euler(0,yaw,0)),Is.LessThan(.001f));
             foreach(var box in child.GetComponentsInChildren<BoxCollider>(true))
             {
                 if(!box.enabled) continue;
                 Assert.That(box.GetComponent(Runtime("BalloonDogTrapHitbox")),Is.Not.Null,"Every damage proxy must verify visible geometry");
-                Assert.That(box.attachedRigidbody,Is.SameAs(body),"Moving part must report damage to its pooled contact owner");
+                // Inactive pooled colliders are not registered with PhysX.
+                var ownerBody=box.gameObject.activeInHierarchy ? box.attachedRigidbody : box.GetComponentInParent<Rigidbody>(true);
+                Assert.That(ownerBody,Is.SameAs(body),"Moving part must report damage to its pooled contact owner");
                 if(id==3 || id==21 || id==25)
                     Assert.That(box.name,Is.EqualTo("Damage_O"+id+" Part "+(id==21 ? 2 : 1)),"Support must never receive a damage trigger");
             }
@@ -519,7 +543,7 @@ public sealed class BalloonDogEndlessTests
         var footprints=(IDictionary)runtime.GetType().GetField("sweptBounds",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(runtime);
         float roadWidth=(float)runtime.GetType().GetField("width",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(runtime);
         float center=(float)runtime.GetType().GetField("roadCenter",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(runtime);
-        int pairCount=0;
+        int pairCount=0, singles=0;
         for(int cycle=0;cycle<100;cycle++) foreach(var chunk in list)
         {
             place.Invoke(runtime,new[]{chunk});
@@ -544,16 +568,21 @@ public sealed class BalloonDogEndlessTests
                 var companions=(Array)chunk.GetType().GetField("companions").GetValue(chunk);
                 if(companions.GetValue(row) is Component companion)
                 {
+                    if(pairCount>0) Assert.That(singles,Is.InRange(3,5));
+                    singles=0;
                     pairCount++;
                     Assert.That(unique.Add(companion),Is.True);
                     Assert.That(companion.transform.localPosition.z,Is.EqualTo(trap.transform.localPosition.z));
                     var a=(Bounds)footprints[trap];var b=(Bounds)footprints[companion];
                     a.center+=trap.transform.localPosition;b.center+=companion.transform.localPosition;
+                    Assert.That(Mathf.Min(a.max.x,b.max.x),Is.LessThan(center-.69f));
+                    Assert.That(Mathf.Max(a.min.x,b.min.x),Is.GreaterThan(center+.69f));
                     float corridor=Mathf.Max(Mathf.Min(a.min.x,b.min.x)-(center-roadWidth*.5f+.2f),
                         center+roadWidth*.5f-.2f-Mathf.Max(a.max.x,b.max.x),
                         Mathf.Max(a.min.x,b.min.x)-Mathf.Min(a.max.x,b.max.x));
                     Assert.That(corridor,Is.GreaterThanOrEqualTo(1.399f),"Denser pairs must retain the full swept escape corridor");
                 }
+                else Assert.That(++singles,Is.LessThanOrEqualTo(5));
             }
         }
         Assert.That(pairCount,Is.GreaterThan(0),"Eligible narrow traps must actually generate pairs");

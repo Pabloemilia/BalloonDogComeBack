@@ -10,6 +10,22 @@ using UnityEngine.UI;
 public sealed class BalloonDogEndlessRunner : MonoBehaviour
 {
     public const string TutorialKey = "BalloonDog.Endless.TutorialComplete.v1";
+
+#if UNITY_EDITOR
+    private const string ReplayMenu = "Balloon Dog/Replay Tutorial";
+    private const string ReplayKey = "BalloonDog.Editor.ReplayTutorial";
+
+    [UnityEditor.MenuItem(ReplayMenu, true)]
+    private static bool CanReplayTutorial() => !UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode;
+
+    [UnityEditor.MenuItem(ReplayMenu)]
+    private static void ReplayTutorial()
+    {
+        UnityEditor.SessionState.SetBool(ReplayKey, true);
+        UnityEditor.EditorApplication.EnterPlaymode();
+    }
+#endif
+
     public const int ChunkCount = 6;
     public const float ChunkLength = 56f;
     public const int RowsPerChunk = 5;
@@ -20,8 +36,8 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
     private const float LateRunSpeed = 17f;
 
     [Header("Progressive Run Speed")]
-    [SerializeField, Min(0f)] private float startingRunSpeed = 5f;
-    [SerializeField, Min(0f)] private float maximumRunSpeed = 14.5f;
+    [SerializeField, Min(0f)] private float startingRunSpeed = 5.5f;
+    [SerializeField, Min(0f)] private float maximumRunSpeed = 15.8f;
     [SerializeField, Min(.01f)] private float secondsToMaximumSpeed = 110f;
     private float activeRunSeconds;
 
@@ -77,7 +93,11 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
     private readonly Dictionary<BalloonDogEndlessContact, Bounds> leftRestBounds = new Dictionary<BalloonDogEndlessContact, Bounds>();
     private readonly Dictionary<BalloonDogEndlessContact, Bounds> sweptBounds = new Dictionary<BalloonDogEndlessContact, Bounds>();
     private Transform poolRoot;
-    private int nextTrap;
+    private int nextTrap, nextNarrow;
+    // Count only playable rows. Carry the rhythm across recycled road seams.
+    private int singlesRemaining = 3;
+    private int previousTrapId;
+    private bool previousWide, previousPair;
     private readonly List<Material> ownedMaterials = new List<Material>();
     private PlayerRunner runner;
     private ScoreController score;
@@ -130,6 +150,13 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
         Mesh mesh = road.GetComponent<MeshFilter>().sharedMesh;
         Material material = road.GetComponent<Renderer>().sharedMaterial;
         tutorial = PlayerPrefs.GetInt(TutorialKey, 0) == 0;
+#if UNITY_EDITOR
+        if (UnityEditor.SessionState.GetBool(ReplayKey, false))
+        {
+            UnityEditor.SessionState.EraseBool(ReplayKey);
+            tutorial = true;
+        }
+#endif
         random = new System.Random(Guid.NewGuid().GetHashCode());
         poolRoot=new GameObject("TrapPool").transform;
         poolRoot.SetParent(transform,false);
@@ -218,7 +245,10 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
         for(int row=0;row<RowsPerChunk;row++)
         {
             double distance=c.start+FirstObstacleDistance+row*RowSpacing;
-            var trap=TakeTrap();c.traps[row]=trap;
+            bool active=!tutorial && distance>=endlessStartDistance+OpeningSafeDistance;
+            bool pairDue=active && singlesRemaining==0;
+            var trap=TakeTrap(pairDue,active);
+            c.traps[row]=trap;
             ApplyTrapPalette(trap, c.palette);
             var profile=placements[trap];
             trap.transform.SetParent(c.root,false);
@@ -228,7 +258,7 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
             trap.transform.localPosition=profile.Position(roadCenter,floorY,
                 FirstObstacleDistance+row*RowSpacing,width,reference,right);
             int clearLane=1;
-            if(!tutorial && distance>=endlessStartDistance+56 && random.NextDouble()<.75
+            if(pairDue
                 && sweptBounds.ContainsKey(trap))
             {
                 var companion=TakeCompanion(trap);
@@ -238,8 +268,7 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
                     ApplyTrapPalette(companion, c.palette);
                     companion.transform.SetParent(c.root,false);
                     var otherProfile=placements[companion];
-                    // Change the route without demanding an instant edge-to-edge turn.
-                    clearLane=routeLane==1 ? random.Next(2)*2 : 1;
+                    // Leave the middle open so either edge is one swipe away.
                     Vector2 pair=BalloonDogTrapPlacement.PairX(sweptBounds[trap],sweptBounds[companion],roadCenter,width,clearLane,right);
                     companion.transform.localPosition=new Vector3(pair.y,
                         floorY+otherProfile.position.y,trap.transform.localPosition.z);
@@ -249,9 +278,19 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
                     companion.ResetContact(true);
                 }
             }
-            trap.ResetContact(!tutorial && distance >= endlessStartDistance + OpeningSafeDistance);
-            // Place the following pickup toward the other side of the road.
-            routeLane=c.companions[row]!=null ? clearLane : trap.transform.localPosition.x>=roadCenter ? 0 : 2;
+            trap.ResetContact(active);
+            if(active)
+            {
+                previousTrapId=profile.id;
+                previousWide=IsWide(trap);
+                previousPair=c.companions[row]!=null;
+                singlesRemaining=previousPair ? random.Next(3,6) : Mathf.Max(0,singlesRemaining-1);
+                float offset=trap.transform.localPosition.x+reference.center.x-roadCenter;
+                // Avoid steering a pickup to the far edge just before a central gap.
+                if(previousPair || singlesRemaining==0) routeLane=1;
+                else if(Mathf.Abs(offset)>.4f) routeLane=offset>0 ? 0 : 2;
+                else if(routeLane==1) routeLane=random.Next(2)*2;
+            }
             var pickup=c.air[row];
             pickup.transform.localPosition=new Vector3(LaneX(routeLane),floorY+1,FirstObstacleDistance+row*RowSpacing+5);
             pickup.ResetContact(!tutorial && distance>=endlessStartDistance+FirstObstacleDistance && row==0);
@@ -274,12 +313,36 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
         }
         return null;
     }
-    private BalloonDogEndlessContact TakeTrap()
+    private bool IsWide(BalloonDogEndlessContact trap) => restBounds[trap].size.x>width*.7f;
+
+    private BalloonDogEndlessContact TakeTrap(bool pairDue,bool active)
     {
+        // Reserve the 16 swept models for pairs. At most eight pairs fit in 30 rows.
+        if(pairDue)
+        {
+            for(int i=0;i<trapPool.Count;i++)
+            {
+                var narrow=trapPool[nextNarrow];
+                nextNarrow=(nextNarrow+1)%trapPool.Count;
+                if(sweptBounds.ContainsKey(narrow) && leasedTraps.Add(narrow)) return narrow;
+            }
+        }
+        // Avoid back-to-back wide mechanisms and give the player room around pairs.
+        // Fall back to any available solo if a different catalog lacks a match.
+        for(int pass=0;pass<3;pass++)
         for(int attempt=0;attempt<trapPool.Count;attempt++)
         {
             var trap=trapPool[nextTrap];nextTrap=(nextTrap+1)%trapPool.Count;
-            if(leasedTraps.Add(trap)) return trap;
+            if(leasedTraps.Contains(trap) || sweptBounds.ContainsKey(trap)) continue;
+            if(active && pass<2)
+            {
+                if(placements[trap].id==previousTrapId) continue;
+                if(IsWide(trap) && (previousWide || previousPair || singlesRemaining<=1)) continue;
+                if(pass==0 && previousPair && Mathf.Abs(placements[trap].position.x)<.5f
+                    && placements[trap].alignment=="fixed") continue;
+            }
+            leasedTraps.Add(trap);
+            return trap;
         }
         throw new InvalidOperationException("Endless trap pool is exhausted");
     }
@@ -474,32 +537,98 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
         body.interpolation=interpolation;
     }
 
+    private static readonly string[] TutorialPrompts =
+    {
+        "DRAG LEFT to move", "DRAG RIGHT to move", "TAP THE BLUE BUTTON to shrink",
+        "DOUBLE TAP to fly", "DOUBLE TAP again to land"
+    };
+    private RectTransform swipeGuide;
+    private CanvasGroup swipeHand;
+    private int shownStep = -1;
+    private float swipeTime;
+
+    private static T TutorialGraphic<T>(Transform parent, string name, Vector2 position, Vector2 size) where T : Graphic
+    {
+        var node = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer));
+        node.transform.SetParent(parent, false);
+        var graphic = node.AddComponent<T>();
+        graphic.rectTransform.sizeDelta = size;
+        graphic.rectTransform.anchoredPosition = position;
+        graphic.raycastTarget = false;
+        return graphic;
+    }
+
     private void BuildTutorial()
     {
-        var go=new GameObject("EndlessTutorial",typeof(RectTransform),typeof(Canvas),typeof(CanvasScaler));
-        go.transform.SetParent(transform,false);
-        tutorialCanvas=go.GetComponent<Canvas>(); tutorialCanvas.renderMode=RenderMode.ScreenSpaceOverlay; tutorialCanvas.sortingOrder=510;
-        var scaler=go.GetComponent<CanvasScaler>(); scaler.uiScaleMode=CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution=new Vector2(1080,1920); scaler.matchWidthOrHeight=.5f;
-        var card=new GameObject("Instruction",typeof(RectTransform),typeof(Image)); card.transform.SetParent(go.transform,false);
-        var rect=card.GetComponent<RectTransform>(); rect.anchorMin=rect.anchorMax=new Vector2(.5f,.7f); rect.sizeDelta=new Vector2(870,150);
-        card.GetComponent<Image>().color=new Color(.035f,.14f,.29f,.94f); card.GetComponent<Image>().raycastTarget=false;
-        var label=new GameObject("Text",typeof(RectTransform),typeof(TextMeshProUGUI)); label.transform.SetParent(card.transform,false);
-        var lr=label.GetComponent<RectTransform>(); lr.anchorMin=Vector2.zero;lr.anchorMax=Vector2.one;lr.offsetMin=new Vector2(24,12);lr.offsetMax=new Vector2(-24,-12);
-        instruction=label.GetComponent<TMP_Text>(); instruction.fontSize=35;instruction.alignment=TextAlignmentOptions.Center;instruction.color=new Color(.65f,1,.94f);instruction.raycastTarget=false;
+        if (tutorialCanvas != null) return;
+        var go = new GameObject("EndlessTutorial", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+        go.transform.SetParent(transform, false);
+        tutorialCanvas = go.GetComponent<Canvas>();
+        tutorialCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        tutorialCanvas.sortingOrder = 510;
+        var scaler = go.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1080, 1920);
+        scaler.matchWidthOrHeight = .5f;
+
+        var card = TutorialGraphic<Image>(go.transform, "Instruction", Vector2.zero, new Vector2(788, 142));
+        var rect = card.rectTransform;
+        rect.anchorMin = rect.anchorMax = new Vector2(.5f, .735f);
+        rect.anchoredPosition = Vector2.zero;
+        card.sprite = BalloonDogMenuArtwork.Get("tutorial_panel");
+        instruction = TutorialGraphic<TextMeshProUGUI>(rect, "Text", new Vector2(0, 6), new Vector2(664, 93));
         BalloonDogTitanFont.Apply(instruction);
+        instruction.alignment = TextAlignmentOptions.Center;
+        instruction.color = new Color32(26, 33, 83, 255);
         instruction.enableAutoSizing = true;
-        instruction.fontSizeMin = 24f;
-        instruction.fontSizeMax = 35f;
-        nextTutorialStepAt=Time.time+.5f;
+        instruction.fontSizeMin = 26;
+        instruction.fontSizeMax = 51;
+        instruction.textWrappingMode = TextWrappingModes.Normal;
+
+        swipeGuide = new GameObject("Swipe", typeof(RectTransform)).GetComponent<RectTransform>();
+        swipeGuide.SetParent(rect, false);
+        swipeGuide.anchoredPosition = new Vector2(0, -132);
+        for (int i = 0; i < 3; i++)
+        {
+            var arrow = TutorialGraphic<BalloonDogPageChevron>(swipeGuide, "Arrow",
+                new Vector2(50 * i, 0), new Vector2(42, 55));
+            arrow.color = new Color(1, .91f, .28f, .6f + .2f * i);
+            var outline = arrow.gameObject.AddComponent<Outline>();
+            outline.effectDistance = new Vector2(3, -3);
+            outline.effectColor = new Color(.02f, .24f, .56f, .95f);
+        }
+        var hand = TutorialGraphic<BalloonDogSwipeHand>(swipeGuide, "Finger", Vector2.zero, new Vector2(110, 118));
+        swipeHand = hand.gameObject.AddComponent<CanvasGroup>();
+        nextTutorialStepAt = Time.time + .5f;
     }
+
+    private void UpdateTutorialHint()
+    {
+        if (shownStep != tutorialStep)
+        {
+            shownStep = tutorialStep;
+            instruction.text = BalloonDogLanguage.Translate(TutorialPrompts[tutorialStep]);
+            swipeGuide.gameObject.SetActive(tutorialStep < 2);
+            swipeGuide.localScale = new Vector3(tutorialStep == 0 ? -1 : 1, 1, 1);
+            swipeTime = 0;
+        }
+        if (tutorialStep >= 2) return;
+
+        // Fade out before resetting so the return never suggests a reverse swipe.
+        swipeTime = Mathf.Repeat(swipeTime + Time.deltaTime, 1.55f);
+        float travel = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.24f, 1.06f, swipeTime));
+        var hand = (RectTransform)swipeHand.transform;
+        hand.anchoredPosition = new Vector2(Mathf.Lerp(-130, 158, travel), -42 + 9 * Mathf.Sin(travel * Mathf.PI));
+        hand.localRotation = Quaternion.Euler(0, 0, Mathf.Lerp(12, -8, travel));
+        swipeHand.alpha = Mathf.InverseLerp(0, .13f, swipeTime) * Mathf.InverseLerp(1.48f, 1.18f, swipeTime);
+    }
+
     private void AdvanceTutorial()
     {
         // No danger or air penalty while learning. Each instruction waits for
         // the actual action; elapsed time alone never completes a step.
         if(air!=null && air.NormalizedAir<.95f) air.ResetToFull();
-        string[] prompts={"DRAG LEFT to move", "DRAG RIGHT to move", "TAP THE BLUE BUTTON to shrink", "DOUBLE TAP to fly", "DOUBLE TAP again to land"};
-        instruction.text = BalloonDogLanguage.Translate(prompts[tutorialStep]);
+        UpdateTutorialHint();
         if(Time.time<nextTutorialStepAt) return;
         bool done=tutorialStep==0 ? runner.transform.position.x < -width*.22f :
             tutorialStep==1 ? runner.transform.position.x > width*.22f :
@@ -508,13 +637,14 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
             form!=null && !form.IsHelicopterActive && runner.transform.position.y<floorY+1.4f;
         if(!done) return;
         tutorialStep++;nextTutorialStepAt=Time.time+.5f;
-        if(tutorialStep<5) return;
+        if (tutorialStep < TutorialPrompts.Length) return;
         tutorial=false;PlayerPrefs.SetInt(TutorialKey,1);PlayerPrefs.Save();air?.ResetToFull();
         paletteStartDistance = origin + runner.transform.position.z;
         endlessStartDistance=score!=null ? score.DistanceTravelled : origin+runner.transform.position.z;
         // Update individual rows, including the current chunk. Filtering by
         // chunk start used to leave up to a hundred metres empty after learning.
         var ahead=new List<Chunk>(chunks);ahead.Sort((a,b)=>a.start.CompareTo(b.start));
+        singlesRemaining=3;previousTrapId=0;previousPair=previousWide=false;
         routeLane=Mathf.Clamp(Mathf.RoundToInt(runner.transform.position.x/(width/3f))+1,0,2);
         foreach(var chunk in ahead) Populate(chunk);
         if(tutorialCanvas!=null) tutorialCanvas.gameObject.SetActive(false);
@@ -619,7 +749,7 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
         pickupRange.radius = .5f;
         pickupRange.height = 2.8f;
         pickupRange.center = Vector3.down * .9f;
-        var mat=new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));mat.color=new Color(.2f,1f,.8f);ownedMaterials.Add(mat);go.GetComponent<Renderer>().sharedMaterial=mat;
+        ScarletAirVisual.Attach(go, 1f, true);
         var contact=go.AddComponent<BalloonDogEndlessContact>();contact.IsPickup=true;return contact;
     }
     private void OnDestroy() { foreach(var material in ownedMaterials) if(material!=null) Destroy(material); }

@@ -49,6 +49,38 @@ public sealed class BalloonDogDeathAnimationTests
         Time.timeScale = previousTimeScale;
     }
 
+    [TestCase("Baker", .18f)]
+    [TestCase("ObsidianPhoenix", .24f)]
+    public void RiggedDeathPoseKeepsWorldSizeBeforeInflation(string skin, float scale)
+    {
+        visual.SetActive(false);
+        var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>(
+            $"Assets/Skins/skin_{skin}_Rigged.prefab");
+        var dog = UnityEngine.Object.Instantiate(prefab, actor.transform, false);
+        dog.SetActive(true);
+        dog.transform.localScale = Vector3.one * scale;
+        var rig = dog.GetComponentInChildren<SkinnedMeshRenderer>();
+        Assert.That(rig, Is.Not.Null);
+        var reference = new Mesh();
+        try
+        {
+            rig.BakeMesh(reference, false);
+            Assert.That(Call(animation, "Play", actor.transform, (Action)(() => { })), Is.True);
+            var ghost = GameObject.Find("Death_" + rig.name).GetComponent<MeshFilter>();
+            Vector3[] expected = reference.vertices;
+            Vector3[] actual = ghost.sharedMesh.vertices;
+            Assert.That(actual.Length, Is.EqualTo(expected.Length).And.Positive);
+            float maxError = 0f;
+            for (int i = 0; i < actual.Length; i++)
+            {
+                Vector3 world = rig.transform.position + rig.transform.rotation * expected[i];
+                maxError = Mathf.Max(maxError, Vector3.Distance(world, ghost.transform.TransformPoint(actual[i])));
+            }
+            Assert.That(maxError, Is.LessThan(.0001f));
+        }
+        finally { UnityEngine.Object.DestroyImmediate(reference); }
+    }
+
     [Test]
     public void DeathRunsAtZeroTimeScaleAndRestoresTheUntouchedSkinAfterContinue()
     {

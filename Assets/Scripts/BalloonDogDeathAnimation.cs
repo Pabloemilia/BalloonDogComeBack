@@ -74,7 +74,9 @@ public sealed class BalloonDogDeathAnimation : MonoBehaviour
             {
                 mesh = new Mesh { name = "DeathPoseSnapshot" };
                 ownedMeshes.Add(mesh);
-                skinned.BakeMesh(mesh);
+                // Bake relative to the renderer scale. The detached pose already
+                // inherits that scale via lossyScale above.
+                skinned.BakeMesh(mesh, true);
             }
             else mesh = renderer.GetComponent<MeshFilter>().sharedMesh;
             ghost.GetComponent<MeshFilter>().sharedMesh = mesh;

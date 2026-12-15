@@ -17,6 +17,7 @@ public sealed class GameManager : MonoBehaviour
     private BalloonDogDeathAnimation deathAnimation;
     private bool runStarted;
     private ScoreController missionScore;
+    private float elapsedRunSeconds;
     private bool rewardsSettled;
     private bool doubleRewardClaimed;
     public bool IsContinuePending { get; private set; }
@@ -37,6 +38,7 @@ public sealed class GameManager : MonoBehaviour
             return Mathf.Max(0, PlayerPrefs.GetInt(BestScorePreferenceKey, 0));
         }
     }
+    public bool IsRunning => runStarted && !isGameOver && Time.timeScale > 0f;
     public bool IsGameOver => isGameOver;
     public int LastScore { get; private set; }
     public double LastDistance { get; private set; }
@@ -182,6 +184,7 @@ public sealed class GameManager : MonoBehaviour
     private void Update()
     {
         if (!runStarted || isGameOver || Time.deltaTime <= 0f) return;
+        elapsedRunSeconds += Time.deltaTime;
         int coins = missionScore != null ? BalloonDogEconomy.CalculateRunCoins(missionScore.DistanceTravelled) : 0;
         BalloonDogMissions.TickRun(Time.deltaTime, coins);
     }
@@ -204,6 +207,8 @@ public sealed class GameManager : MonoBehaviour
     {
         if (rewardsSettled) return;
         rewardsSettled = true;
+        if (runStarted && LastScore > 0 && elapsedRunSeconds > 0f)
+            BalloonDogScores.Record(LastScore, LastDistance, elapsedRunSeconds);
         LastCoinsReward = BalloonDogEconomy.CalculateRunCoins(LastDistance);
         BalloonDogMissions.EndRun(LastCoinsReward);
         // Run payouts are coins; permanent mission milestones can also award gems.

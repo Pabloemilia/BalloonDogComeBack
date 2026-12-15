@@ -1,0 +1,25 @@
+{
+  "$schema": "https://ugs-config-schemas.unity3d.com/v1/project-access-policy.schema.json",
+  "Statements": [
+    {
+      "Sid": "deny_player_write_balloon_global",
+      "Action": [
+        "Write"
+      ],
+      "Effect": "Deny",
+      "Principal": "Player",
+      "Resource": "urn:ugs:leaderboards:/v1/projects/*/leaderboards/balloon_global/scores/players/*",
+      "Version": "1.0.0"
+    },
+    {
+      "Sid": "deny_player_write_balloon_weekly",
+      "Action": [
+        "Write"
+      ],
+      "Effect": "Deny",
+      "Principal": "Player",
+      "Resource": "urn:ugs:leaderboards:/v1/projects/*/leaderboards/balloon_weekly/scores/players/*",
+      "Version": "1.0.0"
+    }
+  ]
+}

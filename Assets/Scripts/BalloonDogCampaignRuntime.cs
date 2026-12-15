@@ -1,13 +1,12 @@
 using TMPro;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
 /// Release campaign glue and a small additive UI layer. It keeps the existing
 /// Figma-styled front end intact while adding saved level selection, progress,
-/// next-level flow and Android back-button behaviour.
+/// and next-level flow.
 /// </summary>
 public sealed class BalloonDogCampaignRuntime : MonoBehaviour
 {
@@ -69,7 +68,6 @@ public sealed class BalloonDogCampaignRuntime : MonoBehaviour
         RefreshVisibility();
         RefreshProgress();
         ApplySafeArea();
-        HandleAndroidBack();
     }
 
     private void ResolveGameplay()
@@ -180,48 +178,6 @@ public sealed class BalloonDogCampaignRuntime : MonoBehaviour
         ApplySafeArea();
     }
 
-    private void HandleAndroidBack()
-    {
-        if (Keyboard.current == null ||
-            !Keyboard.current.escapeKey.wasPressedThisFrame)
-        {
-            return;
-        }
-
-        if (IsActive("ModernPrivacyScreen"))
-        {
-            InvokeButton("PrivacyBackButton");
-        }
-        else if (IsActive("ModernSettingsScreen"))
-        {
-            InvokeButton(IsActive("LanguageContent") ? "LanguageBack" : "SettingsClose");
-        }
-        else if (IsActive("ModernMarketScreen"))
-        {
-            InvokeButton("MarketClose");
-        }
-        else if (IsActive("ModernSkinsScreen"))
-        {
-            InvokeButton(IsActive("CollectionHome") ? "CollectionHome" : "SkinsClose");
-        }
-        else if (IsActive("ModernPauseScreen"))
-        {
-            InvokeButton("ModernResumeButton");
-        }
-        else if (IsActive("ModernGameplayOverlay"))
-        {
-            InvokeButton("ModernPauseButton");
-        }
-        else if (IsActive("ModernResultScreen"))
-        {
-            InvokeButton("ModernResultMenuButton");
-        }
-        else if (IsActive("ModernMainScreen"))
-        {
-            Application.Quit();
-        }
-    }
-
     private void RefreshPrivacyNotice()
     {
         if (privacyNoticeUpdated)
@@ -258,16 +214,6 @@ public sealed class BalloonDogCampaignRuntime : MonoBehaviour
             "privacy policy must be updated before release.\n\n" +
             "Privacy notice • Updated August 7, 2026";
         privacyNoticeUpdated = true;
-    }
-
-    private static void InvokeButton(string objectName)
-    {
-        GameObject target = GameObject.Find(objectName);
-        Button button = target != null ? target.GetComponent<Button>() : null;
-        if (button != null && button.interactable)
-        {
-            button.onClick.Invoke();
-        }
     }
 
     private void ApplySafeArea()

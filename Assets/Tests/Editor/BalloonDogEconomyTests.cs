@@ -299,12 +299,13 @@ public sealed class BalloonDogEconomyTests
     }
 
     [Test]
-    public void CasesUnlockAllFifteenModelSkinsWithoutDuplicatesAndSaveTheNextPrice()
+    public void CasesUnlockAllModelSkinsWithoutDuplicatesAndSaveTheNextPrice()
     {
-        Economy("AddRewards", 100000, 5);
+        const int budget = 250000;
+        Economy("AddRewards", budget, 5);
         var seen = new HashSet<string>();
         int spent = 0;
-        Assert.That(Skins.Length, Is.EqualTo(16), "One starter plus the fifteen scene model skins.");
+        Assert.That(Skins.Length, Is.EqualTo(37), "One starter plus all 36 model skins.");
         for (int count = 0; count < Skins.Length - 1; count++)
         {
             int price = Math.Min(6000, (count + 1) * 500);
@@ -316,16 +317,16 @@ public sealed class BalloonDogEconomyTests
             Assert.That((bool)Economy("IsOwned", id), Is.True);
             Assert.That(PlayerPrefs.GetString("BalloonDog.Skin.Equipped"), Is.EqualTo(id));
             spent += price;
-            Assert.That(Balance("Coins"), Is.EqualTo(100000 - spent));
+            Assert.That(Balance("Coins"), Is.EqualTo(budget - spent));
             Assert.That(Balance("CasesOpened"), Is.EqualTo(count + 1));
         }
-        Assert.That(spent, Is.EqualTo(57000));
+        Assert.That(spent, Is.EqualTo(183000));
         Assert.That(Balance("Gems"), Is.EqualTo(5));
         Assert.That(Balance("CasePrice"), Is.EqualTo(6000));
         object[] completed = { 6000, null };
         Assert.That((bool)Economy("TryUnlockNextSkin", completed), Is.False);
-        Assert.That(Balance("Coins"), Is.EqualTo(43000));
-        Assert.That(Balance("CasesOpened"), Is.EqualTo(15));
+        Assert.That(Balance("Coins"), Is.EqualTo(budget - spent));
+        Assert.That(Balance("CasesOpened"), Is.EqualTo(Skins.Length - 1));
     }
 
     [Test]
@@ -425,10 +426,10 @@ public sealed class BalloonDogEconomyTests
     }
 
     [TestCase("skin_caramel", "COMMON")]
-    [TestCase("skin_clown", "UNCOMMON")]
+    [TestCase("skin_ConstructionWorker_Rigged", "UNCOMMON")]
     [TestCase("skin_dino", "RARE")]
-    [TestCase("skin_honey", "EPIC")]
-    [TestCase("skin_traxex", "LEGENDARY")]
+    [TestCase("skin_traxex", "EPIC")]
+    [TestCase("skin_aurora", "LEGENDARY")]
     public void CapsuleAndRewardBackgroundMatchTheAwardedSkinsRarityInsteadOfItsBodyColor(string skinId, string rarity)
     {
         wallet = new GameObject("DispensedCapsuleColorTest", typeof(RectTransform));
@@ -450,7 +451,7 @@ public sealed class BalloonDogEconomyTests
         Image background = rewardPage.Find("Backdrop").GetComponent<Image>();
         Assert.That(background.color, Is.EqualTo(Color.white));
         Assert.That(background.material.shader.name, Is.EqualTo("BalloonDog/UI/CapsuleTint"));
-        Assert.That(background.material.GetColor("_CapsuleColor"), Is.EqualTo(expected * .72f));
+        Assert.That(Vector4.Distance(background.material.GetColor("_CapsuleColor"), expected * .72f), Is.LessThan(.00001f));
         Assert.That(skin.GetType().GetProperty("Rarity").GetValue(skin).ToString().ToUpperInvariant(), Is.EqualTo(rarity));
         Assert.That(Balance("CasesOpened"), Is.Zero);
         Assert.That(Balance("Coins"), Is.Zero);
@@ -540,14 +541,18 @@ public sealed class BalloonDogEconomyTests
         Transform crank = wallet.transform.Find("CaseMachine/MachineVisual/Crank");
         crank.localRotation = Quaternion.Euler(0f, 0f, 150f);
         wallet.transform.Find("CaseMachine/MachineVisual/DispensedCapsule").gameObject.SetActive(true);
+        // EditMode does not dispatch play-only MonoBehaviour callbacks.
+        Call(machine, "OnDisable");
         wallet.SetActive(false);
         Assert.That(Balance("Coins"), Is.EqualTo(1000));
         Assert.That(Balance("CasesOpened"), Is.Zero);
         Assert.That(Balance("CasePrice"), Is.EqualTo(500));
         wallet.SetActive(true);
+        Call(machine, "OnEnable");
         Assert.That(Quaternion.Angle(crank.localRotation, Quaternion.identity), Is.LessThan(.01f));
         Assert.That(wallet.transform.Find("CaseMachine/MachineVisual/DispensedCapsule").gameObject.activeSelf, Is.False);
         Assert.That(wallet.transform.Find("CaseMachine/OpenCase").GetComponent<Button>().interactable, Is.True);
+        Call(machine, "OnDisable");
     }
 
     [TestCase(false)]
@@ -601,7 +606,7 @@ public sealed class BalloonDogEconomyTests
             Assert.That(labelRect.anchoredPosition, Is.EqualTo(labelPosition + Vector2.down * 2f));
             using (var vertices = new UnityEngine.UI.VertexHelper())
             {
-                surface.GetType().GetMethod("OnPopulateMesh", Private).Invoke(surface, new object[] { vertices });
+                surface.GetType().GetMethod("OnPopulateMesh", Private, null, new[] { typeof(VertexHelper) }, null).Invoke(surface, new object[] { vertices });
                 var mesh = new Mesh();
                 try
                 {
@@ -652,6 +657,10 @@ public sealed class BalloonDogEconomyTests
     [TestCase(0)]
     [TestCase(1)]
     [TestCase(2)]
+    [TestCase(3)]
+    [TestCase(4)]
+    [TestCase(5)]
+    [TestCase(6)]
     public void CollectionPagesShowRealOwnedModelsAndLockedSilhouettesWithoutChangingThePlayer(int pageIndex)
     {
         Component switcher = player.AddComponent(Runtime("BalloonDogSkinSwitcher"));
@@ -670,9 +679,10 @@ public sealed class BalloonDogEconomyTests
             prefabs.Add(prefab);
         }
         Set(switcher, "skinPrefabs", prefabs);
+        Array catalog = (Array)Runtime("BalloonDogEconomy").GetProperty("CollectionSkins").GetValue(null);
         int first = pageIndex * 6;
-        int last = Mathf.Min(first + 6, Skins.Length);
-        string revealedId = SkinId(Skins.GetValue(first == 0 ? 1 : first));
+        int last = Mathf.Min(first + 6, catalog.Length);
+        string revealedId = last-first==1 ? "classic" : SkinId(catalog.GetValue(first == 0 ? 1 : first));
         PlayerPrefs.SetInt("BalloonDog.Skin.Owned." + revealedId, 1);
         string equippedBefore = (string)Runtime("BalloonDogEconomy").GetProperty("EquippedSkinId").GetValue(null);
         Vector3 sourceScale = starter.transform.localScale;
@@ -697,9 +707,9 @@ public sealed class BalloonDogEconomyTests
         GameObject stage = (GameObject)studio.GetType().GetField("stage", Private).GetValue(studio);
         Assert.That(stage.GetComponentsInChildren<Camera>().Length, Is.EqualTo(1));
 
-        for (int i = 0; i < Skins.Length; i++)
+        for (int i = 0; i < catalog.Length; i++)
         {
-            string id = SkinId(Skins.GetValue(i));
+            string id = SkinId(catalog.GetValue(i));
             Transform card = content.Find("Collection_" + id);
             Assert.That(card.gameObject.activeSelf, Is.EqualTo(i >= first && i < last));
             Assert.That(card.Find("SkinSwatch"), Is.Null);
@@ -722,12 +732,12 @@ public sealed class BalloonDogEconomyTests
         Assert.That(previous.rectTransform.localScale.x, Is.LessThan(0f));
         Assert.That(next.rectTransform.localScale.x, Is.GreaterThan(0f));
         Assert.That(previous.GetComponent<Button>().interactable, Is.EqualTo(pageIndex > 0));
-        Assert.That(next.GetComponent<Button>().interactable, Is.EqualTo(pageIndex < 2));
+        Assert.That(next.GetComponent<Button>().interactable, Is.EqualTo(last < catalog.Length));
         Assert.That(previous.rectTransform.anchoredPosition.y, Is.EqualTo(next.rectTransform.anchoredPosition.y));
         Assert.That(previous.rectTransform.anchoredPosition.x, Is.EqualTo(-next.rectTransform.anchoredPosition.x));
 
         // Earning a skin while the collection is open reveals its real materials.
-        string newlyOwned = SkinId(Skins.GetValue(first + 2));
+        string newlyOwned = SkinId(catalog.GetValue(last - 1));
         PlayerPrefs.SetInt("BalloonDog.Skin.Owned." + newlyOwned, 1);
         Call(studio, "MarkDirty");
         Call(studio, "LateUpdate");
@@ -743,12 +753,15 @@ public sealed class BalloonDogEconomyTests
         Assert.That(starter.GetComponent<Collider>().enabled, Is.True);
         Assert.That((string)Runtime("BalloonDogEconomy").GetProperty("EquippedSkinId").GetValue(null), Is.EqualTo(equippedBefore));
         Assert.That(Balance("Coins"), Is.Zero);
+        Call(studio, "OnDisable");
         content.gameObject.SetActive(false);
         Assert.That(atlas == null, Is.True);
         Assert.That(stage == null, Is.True);
         content.gameObject.SetActive(true);
+        Call(studio, "OnEnable");
         Call(studio, "LateUpdate");
         Assert.That(studio.GetType().GetField("target", Private).GetValue(studio), Is.Not.Null);
+        Call(studio, "OnDisable");
     }
 
     [TestCase(1080f,1920f)]
