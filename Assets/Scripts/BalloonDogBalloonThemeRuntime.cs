@@ -687,7 +687,7 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
             return;
         }
 
-        best.text = "BEST  " + GameManager.BestScore.ToString("N0");
+        best.text = BalloonDogLanguage.Translate("BEST") + "  " + GameManager.BestScore.ToString("N0");
         best.fontSize = 28f;
         best.fontStyle = FontStyles.Normal;
         best.fontWeight = FontWeight.Bold;
@@ -1034,7 +1034,7 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
             logo.anchoredPosition = new Vector2(0f, -185f);
             BalloonDogMenuArtwork.Apply(logo, "balloon_dog_logo");
         }
-        Font titan = Resources.Load<Font>("Fonts/TitanOne/TitanOne-Regular");
+        Font titan = BalloonDogTitanFont.Source;
         foreach (Text text in root.GetComponentsInChildren<Text>(true))
         {
             if (titan != null) text.font = titan;

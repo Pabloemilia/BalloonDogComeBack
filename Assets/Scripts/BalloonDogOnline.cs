@@ -100,9 +100,10 @@ internal sealed class BalloonDogOnline : MonoBehaviour
         verify = true;
         Time.timeScale = 0;
         cover.SetActive(true);
-        label.text = conflict ? Local("Save changed. Restart the game.", "Kayıt değişti. Oyunu yeniden aç.", "Reinicia el juego.", "Spiel neu starten.") :
+        label.font = BalloonDogLanguage.Instance.CurrentCode == "ru" ? BalloonDogTitanFont.Source : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        label.text = conflict ? Local("Save changed. Restart the game.", "Kayıt değişti. Oyunu yeniden aç.", "Reinicia el juego.", "Spiel neu starten.", "Сохранение изменилось. Перезапусти игру.") :
             Local("Connecting to cloud…\nInternet required", "Buluta bağlanılıyor…\nİnternet bağlantısı gerekli",
-                  "Conectando…\nSe necesita internet", "Verbindung läuft…\nInternet erforderlich");
+                  "Conectando…\nSe necesita internet", "Verbindung läuft…\nInternet erforderlich", "Подключение к облаку…\nНужен интернет");
     }
 
     void Remember()
@@ -216,8 +217,8 @@ internal sealed class BalloonDogOnline : MonoBehaviour
         finally { busy = false; }
     }
 
-    static string Local(string en, string tr, string es, string de) =>
-        BalloonDogLanguage.Instance.Current switch { 1 => tr, 2 => es, 3 => de, _ => en };
+    static string Local(string en, string tr, string es, string de, string ru) =>
+        BalloonDogLanguage.Instance.Current switch { 1 => tr, 2 => es, 3 => de, 4 => ru, _ => en };
 
     void BuildCover()
     {
@@ -238,7 +239,6 @@ internal sealed class BalloonDogOnline : MonoBehaviour
         label = new GameObject("ConnectionStatus", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
         label.rectTransform.SetParent(shade.transform, false);
         label.rectTransform.sizeDelta = new Vector2(920,340);
-        label.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         label.fontSize = 54;
         label.alignment = TextAnchor.MiddleCenter;
         label.resizeTextForBestFit = true;

@@ -157,7 +157,7 @@ public sealed class BalloonDogContinuePrompt : MonoBehaviour
         RectTransform layout = Rect("ContinueLayout", safe, Vector2.zero, new Vector2(1080f, 1920f));
         layout.gameObject.AddComponent<BalloonDogSettingsFit>();
         BalloonDogLanguage language = BalloonDogLanguage.Instance;
-        Sprite artwork = language.LoadArtwork("Continue");
+        Sprite artwork = Resources.Load<Sprite>("LocalizedUI/Continue-" + language.CurrentCode);
         bool useOriginal = artwork == null;
         if (useOriginal)
         {
@@ -173,19 +173,15 @@ public sealed class BalloonDogContinuePrompt : MonoBehaviour
         // Bounds are measured from the top-left of the visible card.
         (Rect timer, Rect button) = useOriginal
             ? (new Rect(59, 39, 1318, 42), new Rect(200, 500, 1034, 200))
-            : language.CurrentCode switch
-            {
-                "tr" => (new Rect(40, 38, 515, 28), new Rect(57, 308, 476, 125)),
-                "es" => (new Rect(44, 38, 544, 35), new Rect(59, 303, 500, 136)),
-                _ => (new Rect(38, 39, 515, 30), new Rect(41, 320, 506, 125))
-            };
-        Vector2 sourceSize = useOriginal ? new Vector2(1433, 865) : artwork.rect.size;
+            : (new Rect(15, 11, 368, 13.5f), new Rect(50.5f, 148.5f, 297, 73));
+        // Localized cards share the same design coordinates at any import resolution.
+        Vector2 sourceSize = useOriginal ? new Vector2(1433, 865) : new Vector2(398, 265);
         Vector2 panelSize = useOriginal ? new Vector2(900, 600) : sourceSize * (900f / sourceSize.x);
         Vector2 scale = panelSize / sourceSize;
         Image panel = Box("ContinueCard", layout, Vector2.zero, panelSize, Color.white);
         panel.sprite = artwork;
 
-        Vector2 timerSize = Vector2.Scale(useOriginal ? timer.size : timer.size - Vector2.one * 2f, scale);
+        Vector2 timerSize = Vector2.Scale(timer.size, scale);
         Image track = Box("CountdownTrack", panel.transform, ArtworkPosition(timer, sourceSize, scale),
             timerSize, useOriginal ? new Color(0f, .25f, .55f, 1f) : Color.white);
         track.sprite = RoundedSprite();

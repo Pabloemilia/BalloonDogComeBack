@@ -813,7 +813,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         SetRect(rect, position, size);
         Text label = rect.gameObject.AddComponent<Text>();
         marketTranslations[label] = content;
-        label.font = Resources.Load<Font>("Fonts/TitanOne/TitanOne-Regular");
+        label.font = BalloonDogTitanFont.Source;
         label.resizeTextMaxSize = Mathf.RoundToInt(fontSize);
         SetMarketText(label, content);
         label.alignment = TextAnchor.MiddleCenter;
@@ -1161,7 +1161,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
                 {
                     if (gems)
                     {
-                        ShowToast(quantity + " " + BalloonDogLanguage.Translate(currency) + " - " + BalloonDogLanguage.Translate("PURCHASE COMING SOON"));
+                        ShowToast(BalloonDogLanguage.CurrencyAmount(quantity, currency) + " - " + BalloonDogLanguage.Translate("PURCHASE COMING SOON"));
                         return;
                     }
 
@@ -3853,7 +3853,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         }
         if (mainBestText != null)
         {
-            mainBestText.text = "BEST  " + GameManager.BestScore.ToString("N0");
+            mainBestText.text = BalloonDogLanguage.Translate("BEST") + "  " + GameManager.BestScore.ToString("N0");
         }
         if (equippedNameText != null)
         {
@@ -3925,7 +3925,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         if (!wheelSpinning)
         {
             wheelNextText.text = canOpen
-                ? BalloonDogLanguage.Translate("ONE OPENING") + "  •  " + WheelTokenCost + " " + BalloonDogLanguage.Translate("COINS")
+                ? BalloonDogLanguage.Translate("ONE OPENING") + "  •  " + BalloonDogLanguage.CurrencyAmount(WheelTokenCost, "COINS")
                 : BalloonDogLanguage.Format("NEED {0} COINS", WheelTokenCost);
         }
         wheelNextText.color = canOpen
@@ -3971,7 +3971,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         {
             view.Status.text = coins >= view.Skin.Price ? "AVAILABLE" : "KEEP RUNNING";
             view.Status.color = coins >= view.Skin.Price ? MenuCream : Muted;
-            view.ActionLabel.text = view.Skin.Price + " " + BalloonDogLanguage.Translate("COINS");
+            view.ActionLabel.text = BalloonDogLanguage.CurrencyAmount(view.Skin.Price, "COINS");
             buttonImage.color = coins >= view.Skin.Price ? MenuGreen : MenuBlueDark;
             view.ActionButton.interactable = true;
         }

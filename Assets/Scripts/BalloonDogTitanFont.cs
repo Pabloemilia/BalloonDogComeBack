@@ -3,12 +3,13 @@ using UnityEngine;
 using UnityEngine.TextCore.LowLevel;
 
 /// <summary>
-/// Loads Titan One from Resources and creates one cached dynamic TMP font
+/// Loads Tundra One (Titan One with Cyrillic) from Resources and creates one cached dynamic TMP font
 /// asset for the game UI.
 /// </summary>
 public static class BalloonDogTitanFont
 {
-    private const string ResourcePath = "Fonts/TitanOne/TitanOne-Regular";
+    private const string ResourcePath = "Fonts/TundraOne-Regular";
+    public static Font Source => Resources.Load<Font>(ResourcePath);
     private static TMP_FontAsset cachedAsset;
     private static bool missingReported;
 
@@ -19,13 +20,13 @@ public static class BalloonDogTitanFont
             return cachedAsset;
         }
 
-        Font source = Resources.Load<Font>(ResourcePath);
+        Font source = Source;
         if (source == null)
         {
             if (!missingReported)
             {
                 Debug.LogError(
-                    "Titan One could not be loaded from Resources/" +
+                    "Tundra One could not be loaded from Resources/" +
                     ResourcePath + ". UI text will retain its TMP fallback font.");
                 missingReported = true;
             }
@@ -43,8 +44,8 @@ public static class BalloonDogTitanFont
                 1024,
                 AtlasPopulationMode.Dynamic,
                 true);
-            cachedAsset.name = "Titan One Runtime SDF";
-            // Titan One has no U+20BA glyph. Bundle a fallback so prices render
+            cachedAsset.name = "Tundra One Runtime SDF";
+            // Tundra One has no U+20BA glyph. Bundle a fallback so prices render
             // the real Turkish lira sign on devices, without an OS font dependency.
             Font symbols = Resources.Load<Font>("Fonts/Audex-Regular");
             if (symbols != null)
@@ -64,7 +65,7 @@ public static class BalloonDogTitanFont
             if (!missingReported)
             {
                 Debug.LogError(
-                    "Titan One TMP asset creation failed: " + exception.Message);
+                    "Tundra One TMP asset creation failed: " + exception.Message);
                 missingReported = true;
             }
             return null;

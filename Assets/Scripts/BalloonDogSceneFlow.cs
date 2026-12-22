@@ -287,7 +287,7 @@ public sealed class BalloonDogSceneFlow : MonoBehaviour
         Anchor(label, new Vector2(.1f, .162f), new Vector2(.9f, .202f));
         caption = label.gameObject.AddComponent<Text>();
         caption.text = BalloonDogLanguage.Translate("LOADING...");
-        caption.font = Resources.Load<Font>("Fonts/TitanOne/TitanOne-Regular");
+        caption.font = BalloonDogTitanFont.Source;
         caption.fontSize = 58;
         caption.resizeTextForBestFit = true;
         caption.resizeTextMinSize = 20;

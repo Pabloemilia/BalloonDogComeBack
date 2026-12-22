@@ -261,9 +261,9 @@ public sealed partial class BalloonDogModernUI
         }
         if (!starterEntry.gameObject.activeSelf) starterEntry.gameObject.SetActive(true);
         var time = TimeSpan.FromSeconds(Math.Min(StarterDuration, starterExpiry - now));
-        string clock = $"{time.Days}{Lb("d","g","d","T")} {time.Hours:00}:{time.Minutes:00}:{time.Seconds:00}";
+        string clock = $"{time.Days}{Lb("d","g","d","T", "д.")} {time.Hours:00}:{time.Minutes:00}:{time.Seconds:00}";
         starterClock.text = clock;
-        starterDetailsClock.text = Lb("Time left", "Kalan süre", "Tiempo restante", "Verbleibende Zeit") + "  " + clock;
+        starterDetailsClock.text = Lb("Time left", "Kalan süre", "Tiempo restante", "Verbleibende Zeit", "Осталось") + "  " + clock;
     }
 
     private void ShowStarterPack()
@@ -282,10 +282,10 @@ public sealed partial class BalloonDogModernUI
 
         missionsScroll.gameObject.SetActive(false);
         missionsWindow.Find("Heading").GetComponent<TMP_Text>().text =
-            Lb("STARTER PACK", "BAŞLANGIÇ PAKETİ", "PACK INICIAL", "STARTERPAKET");
-        starterStatus.text = Lb("Coming soon", "Yakında satışta", "Próximamente", "Demnächst erhältlich");
+            Lb("STARTER PACK", "BAŞLANGIÇ PAKETİ", "PACK INICIAL", "STARTERPAKET", "СТАРТОВЫЙ НАБОР");
+        starterStatus.text = Lb("Coming soon", "Yakında satışta", "Próximamente", "Demnächst erhältlich", "Скоро в продаже");
         starterPrompt.text = Lb("Choose 1 Legendary skin", "1 Efsanevi kostüm seç",
-            "Elige 1 aspecto legendario", "Wähle 1 legendären Skin");
+            "Elige 1 aspecto legendario", "Wähle 1 legendären Skin", "Выбери 1 легендарный скин");
         starterSkins = Array.FindAll(BalloonDogEconomy.CollectionSkins,
             skin => skin.Rarity == BalloonDogSkinRarity.Legendary);
         starterIndex = Mathf.Max(0, Array.FindIndex(starterSkins, skin => !BalloonDogEconomy.IsOwned(skin.Id)));
@@ -301,6 +301,6 @@ public sealed partial class BalloonDogModernUI
         var skin = starterSkins[starterIndex];
         starterStudio.SetProfile(0, skin.Id);
         starterSkinName.text = skin.DisplayName + (BalloonDogEconomy.IsOwned(skin.Id)
-            ? Lb(" (Owned)", " (Sende var)", " (En propiedad)", " (Im Besitz)") : "");
+            ? Lb(" (Owned)", " (Sende var)", " (En propiedad)", " (Im Besitz)", " (Есть)") : "");
     }
 }

@@ -30,8 +30,8 @@ public sealed partial class BalloonDogModernUI
         internal TMP_Text rank, name, score;
     }
 
-    private static string Lb(string en, string tr, string es, string de) =>
-        BalloonDogLanguage.Instance.Current switch { 1 => tr, 2 => es, 3 => de, _ => en };
+    private static string Lb(string en, string tr, string es, string de, string ru) =>
+        BalloonDogLanguage.Instance.Current switch { 1 => tr, 2 => es, 3 => de, 4 => ru, _ => en };
 
     private static TMP_Text RankText(Transform parent, string id, float x, float y, float w, float h, float size)
     {
@@ -127,13 +127,13 @@ public sealed partial class BalloonDogModernUI
         var bonus = missionsWindow.Find("DailyBonus");
         if (bonus != null) bonus.gameObject.SetActive(false);
         var title = missionsWindow.Find("Heading").GetComponent<TMP_Text>();
-        title.text = board ? Lb("LEADERBOARD","SIRALAMA","CLASIFICACIÓN","RANGLISTE") : "MISSIONS";
+        title.text = board ? Lb("LEADERBOARD","SIRALAMA","CLASIFICACIÓN","RANGLISTE", "РЕЙТИНГ") : "MISSIONS";
         title.fontSizeMax = board ? 69 : 84;
         title.fontSize = title.fontSizeMax;
         title.enableAutoSizing = true;
         title.fontSizeMin = 40;
-        dailyTab.GetComponentInChildren<TMP_Text>().text = board ? "GLOBAL" : "DAILY";
-        normalTab.GetComponentInChildren<TMP_Text>().text = board ? Lb("WEEKLY","HAFTALIK","SEMANAL","WOCHE") : "MISSIONS";
+        dailyTab.GetComponentInChildren<TMP_Text>().text = board ? Lb("GLOBAL", "GLOBAL", "GLOBAL", "GLOBAL", "МИР") : "DAILY";
+        normalTab.GetComponentInChildren<TMP_Text>().text = board ? Lb("WEEKLY","HAFTALIK","SEMANAL","WOCHE", "ЗА НЕДЕЛЮ") : "MISSIONS";
         if (board) SetAliasEditor(BalloonDogScores.Name.Length == 0);
     }
 
@@ -157,7 +157,7 @@ public sealed partial class BalloonDogModernUI
         var time = DateTimeOffset.FromUnixTimeSeconds(week + 604800) - DateTimeOffset.UtcNow;
         missionsTimer.text = weeklyBoard ? BalloonDogLanguage.Format("Resets in {0}",
             $"{(int)time.TotalHours:00}:{time.Minutes:00}:{time.Seconds:00}") :
-            Lb("ALL TIME  •  TOP 100","TÜM ZAMANLAR  •  İLK 100","HISTÓRICO  •  TOP 100","GESAMT  •  TOP 100");
+            Lb("ALL TIME  •  TOP 100","TÜM ZAMANLAR  •  İLK 100","HISTÓRICO  •  TOP 100","GESAMT  •  TOP 100", "ЗА ВСЁ ВРЕМЯ  •  ТОП-100");
     }
 
     private void SetAliasEditor(bool edit)
@@ -166,11 +166,11 @@ public sealed partial class BalloonDogModernUI
         aliasInput.gameObject.SetActive(edit);
         boardCaption.gameObject.SetActive(!edit);
         aliasInput.text = BalloonDogScores.Name;
-        ((TMP_Text)aliasInput.placeholder).text = Lb("Public nickname","Herkese açık takma ad","Alias público","Öffentlicher Name");
+        ((TMP_Text)aliasInput.placeholder).text = Lb("Public nickname","Herkese açık takma ad","Alias público","Öffentlicher Name", "Публичный ник");
         boardCaption.text = BalloonDogScores.Name;
         boardAction.interactable = true;
         boardAction.GetComponentInChildren<TMP_Text>().text = edit ?
-            Lb("JOIN","KATIL","UNIRSE","LOS") : Lb("EDIT NAME","AD DEĞİŞTİR","EDITAR","ÄNDERN");
+            Lb("JOIN","KATIL","UNIRSE","LOS", "ВОЙТИ") : Lb("EDIT NAME","AD DEĞİŞTİR","EDITAR","ÄNDERN", "СМЕНИТЬ НИК");
     }
 
     private async void ChangeAlias()
@@ -180,7 +180,7 @@ public sealed partial class BalloonDogModernUI
         if (!Regex.IsMatch(name,@"^[\p{L}\p{Nd}_]{3,14}$"))
         {
             aliasInput.text = "";
-            ((TMP_Text)aliasInput.placeholder).text = Lb("3–14 letters or digits","3–14 harf veya rakam","3–14 letras o cifras","3–14 Buchstaben/Ziffern");
+            ((TMP_Text)aliasInput.placeholder).text = Lb("3–14 letters or digits","3–14 harf veya rakam","3–14 letras o cifras","3–14 Buchstaben/Ziffern", "3–14 букв или цифр");
             return;
         }
         var button = boardAction;
@@ -219,14 +219,14 @@ public sealed partial class BalloonDogModernUI
             rankContent.sizeDelta = new Vector2(0,Math.Max(4,data.rows.Count)*RankHeight);
             RefreshRows();
             boardMessage.text = data.rows.Count > 0 ? "" :
-                Lb("No scores yet. Be the first!","Henüz skor yok. İlk sen ol!","¡Consigue la primera puntuación!","Noch keine Punkte. Sei der Erste!");
+                Lb("No scores yet. Be the first!","Henüz skor yok. İlk sen ol!","¡Consigue la primera puntuación!","Noch keine Punkte. Sei der Erste!", "Пока нет результатов. Стань первым!");
         }
         catch (Exception e)
         {
             if (this == null || request != boardRequest) return;
             if (background) ResetBoardView();
             Debug.LogWarning("Leaderboard unavailable: " + (e is Unity.Services.Leaderboards.Exceptions.LeaderboardsException error ? error.Reason.ToString() : e.GetType().Name));
-            boardMessage.text = Lb("Rankings unavailable","Sıralamaya ulaşılamıyor","Clasificación no disponible","Rangliste nicht verfügbar");
+            boardMessage.text = Lb("Rankings unavailable","Sıralamaya ulaşılamıyor","Clasificación no disponible","Rangliste nicht verfügbar", "Рейтинг недоступен");
         }
         if (this == null || request != boardRequest) return;
         nextBoardRefresh = Time.unscaledTime + (ranking == null ? 15f : 5f);
@@ -245,7 +245,7 @@ public sealed partial class BalloonDogModernUI
         rankContent.sizeDelta = new Vector2(0,4*RankHeight);
         foreach (var row in rankRows) row.root.gameObject.SetActive(false);
         refreshBoard.gameObject.SetActive(false);
-        boardMessage.text = Lb("Loading…","Yükleniyor…","Cargando…","Wird geladen…");
+        boardMessage.text = Lb("Loading…","Yükleniyor…","Cargando…","Wird geladen…", "Загрузка…");
     }
 
     private void RefreshRows()
@@ -274,8 +274,8 @@ public sealed partial class BalloonDogModernUI
         row.medal.color = position switch { 1 => new Color(1,.81f,.18f), 2 => new Color(.76f,.83f,.93f),
             3 => new Color(1,.63f,.36f), _ => new Color(.69f,.91f,1) };
         bool mine = pinned || entry.PlayerId == ranking.playerId;
-        row.name.text = entry == null ? Lb("Local best","Cihaz rekoru","Récord local","Geräterekord") :
-            mine ? Lb("YOU","SEN","TÚ","DU") : (entry.PlayerName ?? "Player").Split('#')[0];
+        row.name.text = entry == null ? Lb("Local best","Cihaz rekoru","Récord local","Geräterekord", "Личный рекорд") :
+            mine ? Lb("YOU","SEN","TÚ","DU", "ТЫ") : (entry.PlayerName ?? "Player").Split('#')[0];
         row.name.color = mine ? new Color(.02f,.35f,.36f) : MissionInk;
         var score = entry?.Score ?? local?.score ?? (weeklyBoard ? 0 : GameManager.BestScore);
         if (entry == null && !weeklyBoard) score = Math.Max(score, GameManager.BestScore);
