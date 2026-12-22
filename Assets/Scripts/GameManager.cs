@@ -33,7 +33,7 @@ public sealed class GameManager : MonoBehaviour
             {
                 PlayerPrefs.SetInt(BestScorePreferenceKey, 0);
                 PlayerPrefs.SetInt(EndlessBestResetKey, 1);
-                PlayerPrefs.Save();
+                BalloonDogOnline.Save();
             }
             return Mathf.Max(0, PlayerPrefs.GetInt(BestScorePreferenceKey, 0));
         }
@@ -174,7 +174,7 @@ public sealed class GameManager : MonoBehaviour
 
     public void BeginRun()
     {
-        if (runStarted) return;
+        if (runStarted || (Application.isPlaying && !BalloonDogOnline.Ready)) return;
         runStarted = true;
         GameAudioController.SetRunMusic(true);
         missionScore = FindAnyObjectByType<ScoreController>();
@@ -240,7 +240,7 @@ public sealed class GameManager : MonoBehaviour
         }
 
         PlayerPrefs.SetInt(BestScorePreferenceKey, score);
-        PlayerPrefs.Save();
+        BalloonDogOnline.Save();
     }
 
     private void ShowEndPanel(string title, string summary)

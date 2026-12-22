@@ -212,7 +212,7 @@ public static class BalloonDogEconomy
         PlayerPrefs.SetInt(CoinsKey, balance - skin.Price);
         PlayerPrefs.SetInt(OwnedSkinPrefix + skin.Id, 1);
         PlayerPrefs.SetString(EquippedSkinKey, skin.Id);
-        PlayerPrefs.Save();
+        BalloonDogOnline.Save();
         Changed?.Invoke();
         return true;
     }
@@ -287,7 +287,7 @@ public static class BalloonDogEconomy
         PlayerPrefs.SetInt(LegendaryMissesKey, misses);
         PlayerPrefs.SetInt(CasesOpenedKey, (int)Math.Min(int.MaxValue, (long)CasesOpened + 1));
         BalloonDogMissions.OpenCase();
-        PlayerPrefs.Save();
+        BalloonDogOnline.Save();
         Changed?.Invoke();
         return true;
     }
@@ -301,7 +301,7 @@ public static class BalloonDogEconomy
             PlayerPrefs.SetInt(OwnedSkinPrefix + skin.Id, 1);
         }
 
-        PlayerPrefs.Save();
+        BalloonDogOnline.Save();
         Changed?.Invoke();
     }
 #endif
@@ -317,7 +317,7 @@ public static class BalloonDogEconomy
         }
 
         PlayerPrefs.SetString(EquippedSkinKey, skin.Id);
-        PlayerPrefs.Save();
+        BalloonDogOnline.Save();
         Changed?.Invoke();
         return true;
     }
@@ -337,7 +337,7 @@ public static class BalloonDogEconomy
         if (coins == 0 && gems == 0) return;
         PlayerPrefs.SetInt(CoinsKey, (int)Math.Min(int.MaxValue, (long)Coins + coins));
         PlayerPrefs.SetInt(GemsKey, (int)Math.Min(int.MaxValue, (long)Gems + gems));
-        PlayerPrefs.Save();
+        BalloonDogOnline.Save();
         Changed?.Invoke();
     }
 
@@ -353,7 +353,7 @@ public static class BalloonDogEconomy
 
         PlayerPrefs.SetInt(GemsKey, gems - gemCost);
         PlayerPrefs.SetInt(CoinsKey, coins + coinAmount);
-        PlayerPrefs.Save();
+        BalloonDogOnline.Save();
         Changed?.Invoke();
         return true;
     }
@@ -363,7 +363,7 @@ public static class BalloonDogEconomy
         if (amount < 0 || amount > balance) return false;
         if (amount == 0) return true;
         PlayerPrefs.SetInt(key, balance - amount);
-        PlayerPrefs.Save();
+        BalloonDogOnline.Save();
         Changed?.Invoke();
         return true;
     }
@@ -416,6 +416,6 @@ public static class BalloonDogEconomy
             PlayerPrefs.SetInt(CoinScaleMigrationKey, 1);
             changed = true;
         }
-        if (changed) PlayerPrefs.Save();
+        if (changed) BalloonDogOnline.Save();
     }
 }

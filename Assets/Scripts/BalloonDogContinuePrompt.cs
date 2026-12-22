@@ -42,7 +42,7 @@ public sealed class BalloonDogContinuePrompt : MonoBehaviour
         UpdateTimer();
     }
 
-    private void Update() { Advance(Time.unscaledDeltaTime); }
+    private void Update() { if (BalloonDogOnline.Ready) Advance(Time.unscaledDeltaTime); }
 
     // Kept separate so the frozen-time countdown can be tested deterministically.
     public void Advance(float unscaledSeconds)

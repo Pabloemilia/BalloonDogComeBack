@@ -250,7 +250,7 @@ public sealed partial class BalloonDogModernUI
             {
                 starterExpiry = now + StarterDuration;
                 PlayerPrefs.SetString(StarterExpiryKey, starterExpiry.ToString(CultureInfo.InvariantCulture));
-                PlayerPrefs.Save();
+                BalloonDogOnline.Save();
             }
         }
         if (now >= starterExpiry)

@@ -21,6 +21,7 @@ internal static class BalloonDogScores
 #if UNITY_EDITOR
     // A local scene test must not upload or replace the editor user's pending run.
     private static bool offlineSceneTest;
+    internal static bool EditorTest => offlineSceneTest;
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ReadSceneTestMode()
     {
@@ -79,7 +80,7 @@ internal static class BalloonDogScores
         string json = JsonUtility.ToJson(run);
         if (score > (Best(false)?.score ?? 0)) PlayerPrefs.SetString(Lifetime, json);
         if (score > (Best(true)?.score ?? 0)) PlayerPrefs.SetString(Weekly, json);
-        PlayerPrefs.Save();
+        BalloonDogOnline.Save();
         Retry();
     }
 
@@ -88,11 +89,11 @@ internal static class BalloonDogScores
 #if UNITY_EDITOR
         if (offlineSceneTest) return;
 #endif
-        if (Name.Length > 0 && (Best(false)?.pending == true || Best(true)?.pending == true))
+        if (BalloonDogOnline.Ready && Name.Length > 0 && (Best(false)?.pending == true || Best(true)?.pending == true))
             _ = Flush();
     }
 
-    private static Task Connect()
+    internal static Task Connect()
     {
         if (login == null || login.IsCompleted) login = Authenticate();
         return login;
@@ -108,11 +109,11 @@ internal static class BalloonDogScores
             if (auth.IsSignedIn) auth.SignOut();
             await auth.SignInAnonymouslyAsync();
         }
-        if (Name.Length > 0 && PlayerPrefs.GetString(Prefix + "Owner") != auth.PlayerId)
+        if (BalloonDogOnline.Ready && Name.Length > 0 && PlayerPrefs.GetString(Prefix + "Owner") != auth.PlayerId)
         {
             await auth.UpdatePlayerNameAsync(Name);
             PlayerPrefs.SetString(Prefix + "Owner", auth.PlayerId);
-            PlayerPrefs.Save();
+            BalloonDogOnline.Save();
         }
     }
 
@@ -122,7 +123,7 @@ internal static class BalloonDogScores
         await AuthenticationService.Instance.UpdatePlayerNameAsync(alias);
         PlayerPrefs.SetString(Alias, alias);
         PlayerPrefs.SetString(Prefix + "Owner", AuthenticationService.Instance.PlayerId);
-        PlayerPrefs.Save();
+        BalloonDogOnline.Save();
         await Flush();
     }
 
@@ -161,7 +162,7 @@ internal static class BalloonDogScores
                         PlayerPrefs.SetString(weekly ? Weekly : Lifetime, JsonUtility.ToJson(current));
                     }
                 }
-                PlayerPrefs.Save();
+                BalloonDogOnline.Save();
             }
         }
         catch (Exception e) { Debug.LogWarning("Score sync pending: " + e.GetType().Name); }

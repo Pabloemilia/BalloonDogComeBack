@@ -3,7 +3,7 @@
   "SortOrder": "desc",
   "UpdateType": "keepBest",
   "ResetConfig": {
-    "Start": "2026-12-21T00:00:00Z",
+    "Start": "2026-12-28T00:00:00Z",
     "Schedule": "0 0 * * 1",
     "Archive": true
   }

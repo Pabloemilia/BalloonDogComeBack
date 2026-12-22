@@ -638,7 +638,7 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
         if(!done) return;
         tutorialStep++;nextTutorialStepAt=Time.time+.5f;
         if (tutorialStep < TutorialPrompts.Length) return;
-        tutorial=false;PlayerPrefs.SetInt(TutorialKey,1);PlayerPrefs.Save();air?.ResetToFull();
+        tutorial=false;PlayerPrefs.SetInt(TutorialKey,1);BalloonDogOnline.Save();air?.ResetToFull();
         paletteStartDistance = origin + runner.transform.position.z;
         endlessStartDistance=score!=null ? score.DistanceTravelled : origin+runner.transform.position.z;
         // Update individual rows, including the current chunk. Filtering by

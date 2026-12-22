@@ -19,7 +19,7 @@ public static class BalloonDogMissions
         }
     }
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetRuntime() { progress = null; lastSave = 0f; }
+    internal static void ResetRuntime() { progress = null; lastSave = 0f; }
 
     public static void EnsureDay()
     {
@@ -41,7 +41,7 @@ public static class BalloonDogMissions
         {
             Save(false);
             if (reward > 0) BalloonDogEconomy.AddCoins(reward);
-            else PlayerPrefs.Save();
+            else BalloonDogOnline.Save();
         }
     }
     public static void BeginRun()
@@ -101,7 +101,7 @@ public static class BalloonDogMissions
     {
         if (progress == null) return;
         PlayerPrefs.SetString(SaveKey,JsonUtility.ToJson(progress));
-        if (flush) PlayerPrefs.Save();
+        if (flush) BalloonDogOnline.Save();
         lastSave = Time.unscaledTime;
     }
 }

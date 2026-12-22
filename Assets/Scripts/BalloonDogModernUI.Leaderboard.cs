@@ -20,6 +20,7 @@ public sealed partial class BalloonDogModernUI
     private bool leaderboardOpen, weeklyBoard, editingName;
     private int boardRequest, firstRank;
     private long displayedWeek;
+    private float nextBoardRefresh;
     private readonly RankRow[] rankRows = new RankRow[6];
 
     private sealed class RankRow
@@ -149,6 +150,8 @@ public sealed partial class BalloonDogModernUI
 
     private void UpdateBoardTimer()
     {
+        if (Time.unscaledTime >= nextBoardRefresh && BalloonDogOnline.Ready)
+            LoadBoard(true);
         long week = BalloonDogScores.Monday(DateTimeOffset.UtcNow);
         if (weeklyBoard && displayedWeek != week) { SelectPopupTab(true); return; }
         var time = DateTimeOffset.FromUnixTimeSeconds(week + 604800) - DateTimeOffset.UtcNow;
@@ -196,24 +199,21 @@ public sealed partial class BalloonDogModernUI
         finally { if (button != null) button.interactable = true; }
     }
 
-    private async void LoadBoard()
+    private async void LoadBoard(bool background = false)
     {
         int request = ++boardRequest;
-        ranking = null;
-        emptyCup.gameObject.SetActive(true);
-        firstRank = -1;
-        rankScroll.StopMovement();
-        rankContent.anchoredPosition = Vector2.zero;
-        rankContent.sizeDelta = new Vector2(0,4*RankHeight);
-        foreach (var row in rankRows) row.root.gameObject.SetActive(false);
-        refreshBoard.gameObject.SetActive(false);
-        boardMessage.text = Lb("Loading…","Yükleniyor…","Cargando…","Wird geladen…");
+        nextBoardRefresh = float.PositiveInfinity;
+        if (!background)
+        {
+            ResetBoardView();
+        }
         try
         {
             var read = BalloonDogScores.Read(weeklyBoard);
             if (await Task.WhenAny(read,Task.Delay(12000)) != read) throw new TimeoutException();
             var data = await read;
             if (this == null || request != boardRequest) return;
+            firstRank = -1;
             ranking = data;
             emptyCup.gameObject.SetActive(data.rows.Count == 0);
             rankContent.sizeDelta = new Vector2(0,Math.Max(4,data.rows.Count)*RankHeight);
@@ -224,13 +224,28 @@ public sealed partial class BalloonDogModernUI
         catch (Exception e)
         {
             if (this == null || request != boardRequest) return;
+            if (background) ResetBoardView();
             Debug.LogWarning("Leaderboard unavailable: " + (e is Unity.Services.Leaderboards.Exceptions.LeaderboardsException error ? error.Reason.ToString() : e.GetType().Name));
             boardMessage.text = Lb("Rankings unavailable","Sıralamaya ulaşılamıyor","Clasificación no disponible","Rangliste nicht verfügbar");
         }
         if (this == null || request != boardRequest) return;
+        nextBoardRefresh = Time.unscaledTime + (ranking == null ? 15f : 5f);
         refreshBoard.gameObject.SetActive(ranking == null || ranking.rows.Count == 0);
         refreshBoard.GetComponentInChildren<TMP_Text>().text = BalloonDogLanguage.Translate("RETRY");
         BindRank(5,ranking?.mine);
+    }
+
+    private void ResetBoardView()
+    {
+        ranking = null;
+        emptyCup.gameObject.SetActive(true);
+        firstRank = -1;
+        rankScroll.StopMovement();
+        rankContent.anchoredPosition = Vector2.zero;
+        rankContent.sizeDelta = new Vector2(0,4*RankHeight);
+        foreach (var row in rankRows) row.root.gameObject.SetActive(false);
+        refreshBoard.gameObject.SetActive(false);
+        boardMessage.text = Lb("Loading…","Yükleniyor…","Cargando…","Wird geladen…");
     }
 
     private void RefreshRows()

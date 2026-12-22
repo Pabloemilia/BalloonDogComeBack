@@ -63,6 +63,7 @@ public sealed class BalloonDogSceneFlow : MonoBehaviour
             overlay.gameObject.SetActive(false);
             return;
         }
+        gameObject.AddComponent<BalloonDogOnline>();
         routine = StartCoroutine(Startup(scene.path == BootScenePath));
     }
 
@@ -83,7 +84,8 @@ public sealed class BalloonDogSceneFlow : MonoBehaviour
         artwork.alpha = 1f;
         cover.alpha = 0f;
         yield return null;
-        if (loadGame) yield return LoadGameScene(true);
+        while (!BalloonDogOnline.Ready) yield return null;
+        if (loadGame || BalloonDogOnline.Restored) yield return LoadGameScene(true);
         if (failed) yield break;
         yield return WaitForPreparedScene(true);
         if (failed) yield break;
@@ -199,6 +201,7 @@ public sealed class BalloonDogSceneFlow : MonoBehaviour
         yield return null;
         while (elapsed < FadeSeconds)
         {
+            if (!BalloonDogOnline.Ready) { yield return null; continue; }
             elapsed += Time.unscaledDeltaTime;
             group.alpha = Mathf.Lerp(start, target, FadeAmount(elapsed / FadeSeconds));
             yield return null;

@@ -48,7 +48,7 @@ public sealed class MainMenuController : MonoBehaviour
         if (StartImmediatelyOnNextSceneLoad)
         {
             // A replay countdown starts only when the new scene is revealed.
-            while (BalloonDogSceneFlow.IsBusy) yield return null;
+            while (BalloonDogSceneFlow.IsBusy || !BalloonDogOnline.Ready) yield return null;
             StartImmediatelyOnNextSceneLoad = false;
             StartGame();
             yield break;
@@ -57,8 +57,19 @@ public sealed class MainMenuController : MonoBehaviour
         ShowMainMenu();
     }
 
+    private bool checkingRun;
+
     public void StartGame()
     {
+        if (!checkingRun) StartCoroutine(StartOnline());
+    }
+
+    private IEnumerator StartOnline()
+    {
+        checkingRun = true;
+        BalloonDogOnline.VerifyRun();
+        while (!BalloonDogOnline.Ready) yield return null;
+        checkingRun = false;
         GameManager.Instance?.BeginRun();
         pauseStateCaptured = false;
         airController?.ResetToFull();

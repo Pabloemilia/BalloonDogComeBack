@@ -50,6 +50,7 @@ public sealed class StartCountdownController : MonoBehaviour
             float elapsed = 0f;
             while (elapsed < stepDuration)
             {
+                if (!BalloonDogOnline.Ready) { yield return null; continue; }
                 elapsed += Time.unscaledDeltaTime;
                 if (countdownText != null)
                 {

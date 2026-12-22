@@ -397,7 +397,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
 
     private void Update()
     {
-        if (!IsReady) return;
+        if (!IsReady || !BalloonDogOnline.Ready) return;
         var keyboard = UnityEngine.InputSystem.Keyboard.current;
         if (pauseWhenRunning) ApplyBackgroundPause();
         else if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame) HandleBack();
@@ -3264,7 +3264,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
 
     private void StartGame()
     {
-        if (menuLaunchInProgress) return;
+        if (!BalloonDogOnline.Ready || menuLaunchInProgress) return;
         if (mainScreen != null && mainScreen.activeInHierarchy &&
             mainScreen.TryGetComponent(out BalloonDogMenuShowcase showcase))
         {
@@ -3285,6 +3285,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             yield return showcase.LeaveMenu();
         }
         finally { menuLaunchInProgress = false; }
+        while (!BalloonDogOnline.Ready) yield return null;
         if (leavingScreen != null && leavingScreen == mainScreen && leavingScreen.activeInHierarchy)
             StartRunImmediately();
     }

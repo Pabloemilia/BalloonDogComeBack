@@ -8,7 +8,7 @@
       ],
       "Effect": "Deny",
       "Principal": "Player",
-      "Resource": "urn:ugs:leaderboards:/v1/projects/*/leaderboards/balloon_global/scores/players/*",
+      "Resource": "urn:ugs:leaderboards:/v1/projects/7be9dd32-5faf-45f6-bbd7-20089a07881f/leaderboards/balloon_global/scores/players/*",
       "Version": "1.0.0"
     },
     {
@@ -18,7 +18,17 @@
       ],
       "Effect": "Deny",
       "Principal": "Player",
-      "Resource": "urn:ugs:leaderboards:/v1/projects/*/leaderboards/balloon_weekly/scores/players/*",
+      "Resource": "urn:ugs:leaderboards:/v1/projects/7be9dd32-5faf-45f6-bbd7-20089a07881f/leaderboards/balloon_weekly/scores/players/*",
+      "Version": "1.0.0"
+    },
+    {
+      "Sid": "deny_player_leaderboard_writes",
+      "Action": [
+        "Write"
+      ],
+      "Effect": "Deny",
+      "Principal": "Player",
+      "Resource": "urn:ugs:leaderboards:*",
       "Version": "1.0.0"
     }
   ]

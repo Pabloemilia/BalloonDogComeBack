@@ -58,7 +58,7 @@ public static class BalloonDogCampaign
         EnsureInitialized();
         int safeLevel = Mathf.Clamp(level, 1, UnlockedLevel);
         PlayerPrefs.SetInt(SelectedLevelKey, safeLevel);
-        PlayerPrefs.Save();
+        BalloonDogOnline.Save();
         Changed?.Invoke();
     }
 
@@ -69,7 +69,7 @@ public static class BalloonDogCampaign
         int unlocked = Mathf.Clamp(Mathf.Max(UnlockedLevel, CurrentLevel + 1), 1, LevelCount);
         PlayerPrefs.SetInt(CompletedLevelKey, completed);
         PlayerPrefs.SetInt(UnlockedLevelKey, unlocked);
-        PlayerPrefs.Save();
+        BalloonDogOnline.Save();
         Changed?.Invoke();
     }
 
@@ -97,7 +97,7 @@ public static class BalloonDogCampaign
             PlayerPrefs.SetInt(UnlockedLevelKey, 1);
             PlayerPrefs.SetInt(SelectedLevelKey, 1);
             PlayerPrefs.SetInt(CompletedLevelKey, 0);
-            PlayerPrefs.Save();
+            BalloonDogOnline.Save();
         }
     }
 }
