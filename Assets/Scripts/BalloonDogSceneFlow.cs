@@ -69,17 +69,12 @@ public sealed class BalloonDogSceneFlow : MonoBehaviour
 
     private IEnumerator Startup(bool loadGame)
     {
-        // Boot loads only the cover asset first, so a frame can be presented
-        // before Unity begins loading/activating the much larger game scene.
-        ResourceRequest image = Resources.LoadAsync<Texture2D>("MenuRefresh/LoadingScreen");
-        while (!image.isDone)
-        {
-            SetProgress(.1f * image.progress);
-            yield return null;
-        }
-        illustration.texture = image.asset as Texture2D;
-        illustration.enabled = illustration.texture != null;
+        // Only the splash texture is synchronous. Present the complete screen
+        // before the first yield, then continue loading the game asynchronously.
+        if (illustration.texture == null)
+            illustration.texture = Resources.Load<Texture2D>("MenuRefresh/LoadingScreen");
         if (illustration.texture == null) { ShowFailure(); yield break; }
+        illustration.enabled = true;
         SetProgress(.1f);
         artwork.alpha = 1f;
         cover.alpha = 0f;
@@ -263,7 +258,7 @@ public sealed class BalloonDogSceneFlow : MonoBehaviour
         scaler.referenceResolution = new Vector2(1080f, 1920f);
         scaler.matchWidthOrHeight = 1f;
 
-        Image backdrop = MakeImage("InputCover", host.transform, new Color(0f, 0f, 0f, .001f));
+        Image backdrop = MakeImage("InputCover", host.transform, Color.clear);
         Stretch(backdrop.rectTransform);
         backdrop.raycastTarget = true;
         RectTransform loadingLayer = MakeRect("LoadingLayer", host.transform);

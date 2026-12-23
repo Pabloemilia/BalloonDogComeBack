@@ -18,6 +18,7 @@ public sealed class PlayerFormController : MonoBehaviour
     [SerializeField] private Transform rotorVisual;
 
     private Rigidbody playerRigidbody;
+    private BalloonSizeController balloonSize;
     private AirController airController;
     private BalloonDogSkinSwitcher skinSwitcher;
     private BalloonDogRotorBackMount backMount;
@@ -39,6 +40,7 @@ public sealed class PlayerFormController : MonoBehaviour
     private void Awake()
     {
         playerRigidbody = GetComponent<Rigidbody>();
+        balloonSize = GetComponent<BalloonSizeController>();
         airController = GetComponent<AirController>();
         skinSwitcher = GetComponent<BalloonDogSkinSwitcher>();
 
@@ -135,8 +137,9 @@ public sealed class PlayerFormController : MonoBehaviour
         }
 
         Vector3 velocity = playerRigidbody.linearVelocity;
-        float heightDifference =
-            flightHeight - playerRigidbody.position.y;
+        // The capsule now scales about its feet. Keep its flight center at the original altitude.
+        float centerShift = balloonSize != null ? balloonSize.CenterShiftY : 0f;
+        float heightDifference = flightHeight - (playerRigidbody.position.y + centerShift);
 
         velocity.y = Mathf.Clamp(
             heightDifference * verticalResponsiveness,

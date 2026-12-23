@@ -377,9 +377,15 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
     private void HandleBack()
     {
         if (!IsReady || BalloonDogSceneFlow.IsBusy || menuLaunchInProgress || pauseActionInProgress) return;
-        if (missionsPopup != null && missionsPopup.activeInHierarchy) CloseMissionsPopup();
+        if (legendaryDialog != null) CloseLegendaryDialog();
+        else if (missionsPopup != null && missionsPopup.activeInHierarchy) CloseMissionsPopup();
         else if (currencyStoreOpen) ReturnFromCurrencyPacks();
-        else if (privacyScreen.activeInHierarchy) ShowSettingsFromPrivacy();
+        else if (privacyScreen.activeInHierarchy)
+        {
+            var dialog = privacyScreen.transform.Find("PrivacyContent/DeleteDialog");
+            if (dialog != null) Destroy(dialog.gameObject);
+            else ShowSettingsFromPrivacy();
+        }
         else if (settingsScreen.activeInHierarchy)
         {
             if (languageContent != null && languageContent.activeInHierarchy) ShowLanguages(false);
@@ -1136,7 +1142,8 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         counter.Configure(gems ? diamonds : coins, gems, layout, other);
         BindCurrencyCounter(other, !gems);
 
-        int[] gemAmounts = { 50, 150, 350, 750, 1600 };
+        // Coin bundles retain their existing gem costs and conversion rate.
+        int[] gemAmounts = gems ? new[] { 50, 110, 250, 550, 1200 } : new[] { 50, 150, 350, 750, 1600 };
         string[] prices = { "$0.49", "$0.99", "$1.99", "$3.99", "$7.99" };
         Vector2[] quantityCentres = { new Vector2(260f, 535f), new Vector2(681f, 535f),
             new Vector2(260f, 1024f), new Vector2(681f, 1024f), new Vector2(669f, 1314f) };
@@ -1744,9 +1751,27 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             new Color(0.22f, 0.88f, 0.67f, 1f));
         privacyScreen.transform.Find("FigmaPattern").gameObject.SetActive(false);
 
+        BuildPrivacyContent(privacyScreen.transform, ShowSettingsFromPrivacy);
+    }
+
+    internal static GameObject BuildConnectionPrivacyButton(Transform parent, UnityAction open)
+    {
+        // Match the loading illustration's 9:16 FitInParent layout on every screen.
+        RectTransform layout = CreateRect("OfflinePrivacyLayout", parent);
+        SetRect(layout, Vector2.zero, new Vector2(1080, 1920));
+        layout.gameObject.AddComponent<BalloonDogSettingsFit>();
+        // LoadingLabel starts at 20.2% from the bottom. Leave a 36-unit gap above it.
+        CreatePauseActionButton(layout, "ConnectionPrivacyButton", "PRIVACY NOTICE",
+            null, "SettingsUI/Blue", new Vector2(0, -464), new Vector2(760, 144),
+            MenuBlue, Cyan, open, 42, 0);
+        return layout.gameObject;
+    }
+
+    internal static void BuildPrivacyContent(Transform parent, UnityAction close)
+    {
         // Own the entire layout so the legacy theme cannot replace its font,
         // background or outlines after the first frame.
-        RectTransform content = CreateRect("PrivacyContent", privacyScreen.transform);
+        RectTransform content = CreateRect("PrivacyContent", parent);
         SetRect(content, Vector2.zero, new Vector2(1080f, 1920f));
         content.gameObject.AddComponent<BalloonDogSettingsFit>();
         CreatePauseDogDecoration(content, "PrivacyDogLeft", new Vector2(-430f, 790f),
@@ -1764,7 +1789,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         AddTextShadow(title, new Color(0.02f, 0.22f, 0.57f, 0.55f), new Vector2(0f, -6f));
         Button privacyClose = CreatePauseActionButton(content, "PrivacyTopButton", "X", null, "SettingsUI/Blue",
             new Vector2(445f, 825f), new Vector2(115f, 115f), MenuBlue, Cyan,
-            ShowSettingsFromPrivacy, 56f, 0f);
+            close, 56f, 0f);
         TMP_Text closeLabel = privacyClose.GetComponentInChildren<TMP_Text>(true);
         closeLabel.rectTransform.sizeDelta = new Vector2(90, 90);
         closeLabel.margin = Vector4.zero;
@@ -1795,23 +1820,77 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         AddTextShadow(heading, new Color(0.02f, 0.24f, 0.55f, 0.45f), new Vector2(0f, -4f));
 
         CreatePrivacyParagraph(card, "PrivacyLocalData",
-            "Progress, scores, coins, gems and skins are saved on this device and in Unity Cloud Save. Settings stay on this device.",
-            new Vector2(0f, 225f), new Vector2(800f, 200f));
-        CreatePrivacyDivider(card, 105f);
+            "Progress, scores, coins, gems and skins are saved here and in Unity Cloud Save under a guest ID. Settings stay here.",
+            new Vector2(0f, 235f), new Vector2(800f, 220f));
+        CreatePrivacyDivider(card, 110f);
         CreatePrivacyParagraph(card, "PrivacyServices",
-            "Leaderboards use a Unity guest ID. Joining shares your nickname, score and skin publicly. Run time and distance are sent to validate scores.",
-            new Vector2(0f, -40f), new Vector2(800f, 250f));
-        CreatePrivacyDivider(card, -185f);
+            "Even without joining, your weekly and all-time best runs are saved in the cloud with duration, distance and finish time. These details also help validate submitted scores.",
+            new Vector2(0f, -30f), new Vector2(800f, 250f));
+        CreatePrivacyDivider(card, -170f);
         CreatePrivacyParagraph(card, "PrivacyDeletion",
-            "Cloud saves use your Unity guest ID. Deleting the app or its data may prevent access to your save. Cloud data may remain.",
-            new Vector2(0f, -340f), new Vector2(800f, 270f));
-        CreatePauseText(card, "PrivacyNoticeDate",
-            "Privacy notice • Updated December 23, 2026", new Vector2(0f, -515f),
-            new Vector2(820f, 55f), 25f, Color.white, TextAlignmentOptions.Center);
-        // Keep this name for the Android back-button handler.
+            "Joining the leaderboard makes your nickname, score and skin public. Removing the app or its data can cut off access without deleting cloud data. Request deletion by email.",
+            new Vector2(0f, -315f), new Vector2(800f, 260f));
+        var mail = CreatePauseText(card, "PrivacyEmail", PrivacyEmail, new Vector2(0f, -474f),
+            new Vector2(820f, 50f), 32f, Color.white, TextAlignmentOptions.Center);
+        mail.raycastTarget = true;
+        mail.gameObject.AddComponent<Button>().onClick.AddListener(RequestDataDeletion);
+        FitLanguageText(CreatePauseText(card, "PrivacyNoticeDate",
+            "Privacy notice • Updated December 23, 2026", new Vector2(0f, -530f),
+            new Vector2(820f, 50f), 25f, Color.white, TextAlignmentOptions.Center));
+        bool onlineScreen = parent.name == "ModernPrivacyScreen";
+        CreatePauseActionButton(card, "PrivacyDeleteRequest", onlineScreen ? "DELETE MY DATA" : "REQUEST DELETION", null, "SettingsUI/Blue",
+            new Vector2(-147f, -655f), new Vector2(515f, 150f), MenuBlue, Cyan,
+            () => { if (onlineScreen) ConfirmDeletion(content); else RequestDataDeletion(); }, 40f, 0f);
         CreatePauseActionButton(card, "PrivacyBackButton", "GOT IT", null, "SettingsUI/Mint",
-            new Vector2(0f, -650f), new Vector2(800f, 155f), MenuGreen, Cyan,
-            ShowSettingsFromPrivacy, 57f, 0f);
+            new Vector2(270f, -655f), new Vector2(275f, 150f), MenuGreen, Cyan,
+            close, 39f, 0f);
+    }
+
+    private static void ConfirmDeletion(RectTransform content)
+    {
+        if (content.Find("DeleteDialog") != null) return;
+        var dialog = CreateImage(content, "DeleteDialog", Vector2.zero, new Vector2(1080,1920),
+            new Color(.02f,.12f,.3f,.98f), false);
+        dialog.raycastTarget = true;
+        var message = CreatePauseText(dialog.transform, "Warning",
+            "Delete your guest account, cloud save, active scores and local data? Archived scores may remain.",
+            new Vector2(0,270), new Vector2(850,520), 49, Color.white, TextAlignmentOptions.Center);
+        message.textWrappingMode = TextWrappingModes.Normal;
+        bool final = false;
+        Button confirm = null;
+        void Proceed()
+        {
+            if (!final)
+            {
+                final = true;
+                message.text = "This cannot be undone. You will start over with a new guest account.";
+                confirm.GetComponentInChildren<TMP_Text>().text = "DELETE FOREVER";
+                confirm.GetComponent<Image>().color = new Color(1f,.26f,.23f);
+                confirm.transform.parent.GetComponent<RectTransform>().anchoredPosition = new Vector2(0,-550);
+                return;
+            }
+            confirm.interactable = false;
+            BalloonDogOnline.BeginDeletion(() => {
+                if (message == null) return;
+                message.text = "Deletion unavailable. Try online later or email us.";
+                confirm.gameObject.SetActive(false);
+            });
+        }
+        confirm = CreatePauseActionButton(dialog.transform, "ConfirmDeletion", "CONTINUE DELETION", null,
+            "SettingsUI/Blue", new Vector2(0,-110), new Vector2(850,160), MenuBlue, Cyan, Proceed, 45, 0);
+        CreatePauseActionButton(dialog.transform, "CancelDeletion", "CANCEL", null, "SettingsUI/Mint",
+            new Vector2(0,-325), new Vector2(850,160), MenuGreen, Cyan, () => Destroy(dialog.gameObject), 46, 0);
+    }
+
+    private const string PrivacyEmail = "littleleapgames@gmail.com";
+
+    private static void RequestDataDeletion()
+    {
+        string body = BalloonDogLanguage.Translate("Please delete my game data, including cloud saves and leaderboard entries.");
+        string id = PlayerPrefs.GetString("BalloonDog.Cloud.Owner");
+        if (!string.IsNullOrEmpty(id)) body += "\r\nUnity Player ID — " + id;
+        Application.OpenURL("mailto:" + PrivacyEmail + "?subject=BalloonDogComeBack%20-%20Data%20deletion&body="
+            + System.Uri.EscapeDataString(body));
     }
 
     private static void CreatePrivacyParagraph(Transform parent, string name,
@@ -3166,6 +3245,8 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         return button;
     }
 
+    private static Sprite volumePill;
+
     private Slider CreateVolumeSlider(Transform parent, bool music)
     {
         RectTransform root = CreateRect(music ? "MusicVolume" : "EffectsVolume", parent);
@@ -3176,20 +3257,48 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         slider.transition = Selectable.Transition.None;
         slider.wholeNumbers = true;
         slider.maxValue = 100f;
-        Image track = CreateImage(root, "Track", Vector2.zero, new Vector2(226f, 26f),
-            new Color(.02f,.22f,.43f,.8f), false);
-        track.sprite = GetRoundedSprite();
-        track.type = Image.Type.Sliced;
-        Image fill = CreateImage(track.transform, "Level", Vector2.zero, Vector2.zero,
-            new Color(1f,.93f,.28f), false);
-        Stretch(fill.rectTransform);
-        fill.sprite = GetRoundedSprite();
-        fill.type = Image.Type.Sliced;
+        const float travel = 226f;
+        const float thickness = 22f;
+        const float knob = 66f;
+        if (volumePill == null) volumePill = CreateRoundedSprite(42, 20f, true);
+
+        Image Pill(Transform container, string name, float height, Color tint)
+        {
+            Image image = CreateImage(container, name, Vector2.zero,
+                new Vector2(travel + height, height), tint, false);
+            image.sprite = volumePill;
+            image.pixelsPerUnitMultiplier = 40f / height;
+            image.type = Image.Type.Sliced;
+            image.raycastTarget = false;
+            return image;
+        }
+
+        Color32 navy = new Color32(7, 46, 90, 255);
+        var rim = Pill(root, "NavyRim", thickness + 16f, navy);
+        AddGraphicShadow(rim, new Color(0f, .09f, .26f, .32f), new Vector2(0, -3f));
+        Pill(root, "WhiteBorder", thickness + 8f, Color.white);
+        var track = Pill(root, "Track", thickness, Color.white);
+        track.gameObject.AddComponent<UiVerticalGradient>().Configure(
+            new Color32(0, 62, 119, 255), new Color32(0, 107, 182, 255));
+
+        // Slider drives both anchors along this shared path. The two end caps
+        // extend beyond the path so the fill stays round and ends under the knob.
+        var path = CreateRect("Travel", root);
+        SetRect(path, Vector2.zero, new Vector2(travel, thickness));
+        Image fill = Pill(path, "Level", thickness, Color.white);
+        fill.rectTransform.sizeDelta = new Vector2(thickness, 0f);
+        fill.gameObject.AddComponent<UiVerticalGradient>().Configure(
+            new Color32(255, 247, 35, 255), new Color32(255, 191, 0, 255));
         slider.fillRect = fill.rectTransform;
-        Image handle = CreateImage(track.transform, "Knob", Vector2.zero, new Vector2(56f,30f),Color.white,true);
-        handle.sprite = GetCircleSprite();
+        // A solid disk behind the transparent sprite keeps the outline round at small sizes.
+        Image handle = CreateImage(path, "KnobRim", Vector2.zero,
+            new Vector2(knob, knob - thickness), navy, true);
+        AddGraphicShadow(handle, new Color(0f, .08f, .28f, .35f), new Vector2(0, -3f));
+        Image dog = CreateImage(handle.transform, "Knob", Vector2.zero, Vector2.one * knob, Color.white, true);
+        dog.sprite = Resources.Load<Sprite>("SettingsUI/BalloonDogKnob") ?? GetCircleSprite();
+        dog.preserveAspect = true;
         slider.handleRect = handle.rectTransform;
-        slider.targetGraphic = handle;
+        slider.targetGraphic = dog;
         // Keep slider releases from also clicking the parent mute button.
         var events = root.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();
         var released = new UnityEngine.EventSystems.EventTrigger.Entry
@@ -3574,6 +3683,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
 
     private void HideAllScreens()
     {
+        CloseLegendaryDialog();
         HideMissionsImmediately();
         SetActive(mainScreen, false);
         SetActive(marketScreen, false);
@@ -3669,6 +3779,64 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         }
     }
 
+    private GameObject legendaryDialog;
+
+    private void CloseLegendaryDialog()
+    {
+        if (legendaryDialog == null) return;
+        legendaryDialog.SetActive(false);
+        Destroy(legendaryDialog);
+        legendaryDialog = null;
+    }
+
+    private void ShowLegendaryOffer(BalloonDogSkinDefinition skin)
+    {
+        if (legendaryDialog != null || wheelSpinning || !skinsScreen.activeInHierarchy) return;
+        var overlay = CreateRect("LegendaryOffer", skinsScreen.transform);
+        Stretch(overlay);
+        legendaryDialog = overlay.gameObject;
+        overlay.gameObject.AddComponent<Image>().color = new Color(.01f, .05f, .17f, .81f);
+        var content = CreateRect("OfferContent", overlay);
+        SetRect(content, Vector2.zero, new Vector2(1080,1920));
+        content.gameObject.AddComponent<BalloonDogSettingsFit>();
+        Color gold = new Color(1f,.82f,.24f);
+        var card = CreateCard(content, "Offer", Vector2.zero, new Vector2(916,950),
+            new Color(.055f,.18f,.4f), gold);
+        int balance = BalloonDogEconomy.Gems;
+        int price = BalloonDogEconomy.LegendaryGemPrice;
+        bool enough = balance >= price;
+        void Line(string name, string text, float y, float size, Color color)
+        {
+            var label = CreatePauseText(card, name, text, new Vector2(0,y), new Vector2(820,size*1.55f),
+                size, color, TextAlignmentOptions.Center);
+            FitLanguageText(label);
+        }
+        Line("Rarity", "LEGENDARY", 370, 40, gold);
+        Line("SkinName", skin.DisplayName, 258, 76, Color.white);
+        CreateResourceImage(card, "GemIcon", "MarketUI/Extras/Icon_Gems",
+            new Vector2(-126,114), new Vector2(108,108));
+        CreatePauseText(card, "Cost", price.ToString(), new Vector2(62,114),
+            new Vector2(240,118), 86, Color.white, TextAlignmentOptions.Center);
+        Line("Balance", BalloonDogLanguage.Translate("BALANCE") + "  " +
+            BalloonDogLanguage.CurrencyAmount(balance, "GEMS"), 4, 36, Color.white);
+        if (!enough) Line("Shortfall", "NOT ENOUGH GEMS", -66, 32, gold);
+        CreatePauseActionButton(card, "BuyLegendary", enough ? "BUY & EQUIP" : "GEM SHOP",
+            null, "SettingsUI/Mint", new Vector2(0,-193), new Vector2(790,152), MenuGreen, Cyan,
+            () =>
+            {
+                if (legendaryDialog != overlay.gameObject || !BalloonDogOnline.Ready || wheelSpinning) return;
+                CloseLegendaryDialog();
+                if (BalloonDogEconomy.IsOwned(skin.Id)) return;
+                if (!enough || BalloonDogEconomy.Gems < price) { ShowCurrencyPacks(true); return; }
+                if (!BalloonDogEconomy.TryBuyLegendary(skin.Id)) return;
+                BalloonDogSkinSystem.ApplySelectedSkin();
+                RefreshPersistentViews();
+                ShowToast("UNLOCKED + EQUIPPED");
+            }, 46, 0);
+        CreatePauseActionButton(card, "CancelPurchase", "CANCEL", null, "SettingsUI/Blue",
+            new Vector2(0,-353), new Vector2(790,130), MenuBlue, Cyan, CloseLegendaryDialog, 42, 0);
+    }
+
     private void HandleSkinAction(string skinId, bool marketMode)
     {
         bool owned = BalloonDogEconomy.IsOwned(skinId);
@@ -3677,6 +3845,11 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         if (owned)
         {
             success = BalloonDogEconomy.Equip(skinId);
+        }
+        else if (BalloonDogEconomy.FindSkin(skinId).Rarity == BalloonDogSkinRarity.Legendary)
+        {
+            ShowLegendaryOffer(BalloonDogEconomy.FindSkin(skinId));
+            return;
         }
         else if (marketMode)
         {
@@ -3958,6 +4131,13 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             view.Status.color = MenuGreen;
             view.ActionLabel.text = "EQUIP";
             buttonImage.color = MenuBlue;
+            view.ActionButton.interactable = true;
+        }
+        else if (view.Skin.Rarity == BalloonDogSkinRarity.Legendary)
+        {
+            view.Status.text = "LOCKED";
+            view.Status.color = MenuCream;
+            view.ActionLabel.text = BalloonDogLanguage.CurrencyAmount(BalloonDogEconomy.LegendaryGemPrice, "GEMS");
             view.ActionButton.interactable = true;
         }
         else if (view.MarketMode)
@@ -4734,6 +4914,8 @@ public sealed class BalloonDogMarketFit : MonoBehaviour
 /// <summary>Fits the settings design inside the safe area on every aspect ratio.</summary>
 public sealed class BalloonDogSettingsFit : MonoBehaviour
 {
+    private void OnEnable() => LateUpdate();
+
     private void LateUpdate()
     {
         RectTransform parent = transform.parent as RectTransform;

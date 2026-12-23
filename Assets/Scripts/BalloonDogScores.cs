@@ -15,7 +15,12 @@ internal static class BalloonDogScores
     private const string Lifetime = Prefix + "Global";
     private const string Weekly = Prefix + "Weekly";
     private const string Alias = Prefix + "Alias";
-    private static Task login, upload;
+    private static Task login, upload, joining;
+    internal static async Task DrainWrites()
+    {
+        if (joining != null && !joining.IsCompleted) await joining;
+        if (upload != null && !upload.IsCompleted) await upload;
+    }
     private static float nextRetry;
 
 #if UNITY_EDITOR
@@ -117,7 +122,8 @@ internal static class BalloonDogScores
         }
     }
 
-    internal static async Task Join(string alias)
+    internal static Task Join(string alias) => joining = JoinCore(alias);
+    private static async Task JoinCore(string alias)
     {
         await Connect();
         await AuthenticationService.Instance.UpdatePlayerNameAsync(alias);
@@ -129,6 +135,7 @@ internal static class BalloonDogScores
 
     private static Task Flush()
     {
+        if (!BalloonDogOnline.Ready) return Task.CompletedTask;
         if (upload == null || upload.IsCompleted) upload = SendPending();
         return upload;
     }

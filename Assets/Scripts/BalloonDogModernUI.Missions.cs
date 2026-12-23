@@ -42,6 +42,8 @@ public sealed partial class BalloonDogModernUI
         missionsMenuGroup = mainScreen.GetComponent<CanvasGroup>();
         if (missionsMenuGroup == null) missionsMenuGroup = mainScreen.AddComponent<CanvasGroup>();
         BuildMissionsEntry();
+        BuildSocialButton("Discord", 1, 72f, DiscordInviteUrl);
+        BuildSocialButton("Instagram", 2, 70f, InstagramProfileUrl);
         leaderboardOpen = false;
 
         RectTransform overlay = CreateRect("MissionsPopup",safeRoot);
@@ -154,6 +156,35 @@ public sealed partial class BalloonDogModernUI
         RefreshMissionRewardDot();
     }
 
+    // Leave destinations empty until the game's own links are available.
+    private const string DiscordInviteUrl = "";
+    private const string InstagramProfileUrl = "";
+
+    private void BuildSocialButton(string platform, int row, float iconSize, string url)
+    {
+        var entry = BuildSideButton("Main" + platform + "Button", false, null);
+        entry.anchoredPosition = missionsEntry.anchoredPosition + Vector2.down * (178f * row);
+        bool discord = platform == "Discord";
+        Color face = discord ? new Color32(88, 101, 242, 255) : Color.white;
+        entry.Find("Face").GetComponent<UiVerticalGradient>().Configure(face, face);
+        entry.Find("Rim").GetComponent<UiVerticalGradient>().Configure(
+            discord ? new Color32(198, 203, 255, 255) : new Color32(255, 192, 87, 255),
+            discord ? new Color32(65, 72, 205, 255) : new Color32(213, 34, 140, 255));
+        entry.GetComponent<Image>().color = discord ? new Color32(42, 49, 147, 255) : new Color32(134, 37, 157, 255);
+        CreateResourceImage(entry, platform + "Logo", discord ? "MenuRefresh/DiscordWhite" : "MenuRefresh/InstagramGradient",
+            new Vector2(0f, 2f), Vector2.one * iconSize);
+        var label = CreatePauseText(entry, "PlatformName", platform, new Vector2(0f, -83f),
+            new Vector2(158f, 34f), 24f, Color.white, TextAlignmentOptions.Center);
+        AddTextShadow(label, new Color(.02f,.18f,.47f,.85f), new Vector2(0f,-3f));
+
+        var button = entry.GetComponent<Button>();
+        button.navigation = new Navigation { mode = Navigation.Mode.None };
+        bool linked = Uri.TryCreate(url, UriKind.Absolute, out var target) && target.Scheme == Uri.UriSchemeHttps;
+        button.interactable = linked;
+        entry.GetComponent<MenuPressScale>().enabled = linked;
+        if (linked) button.onClick.AddListener(() => Application.OpenURL(target.AbsoluteUri));
+    }
+
     private RectTransform BuildSideButton(string buttonName, bool left, UnityEngine.Events.UnityAction open, bool gift = false)
     {
         var entryRect = CreateRect(buttonName,mainScreen.transform);
@@ -167,7 +198,7 @@ public sealed partial class BalloonDogModernUI
         Button entry = entryRect.gameObject.AddComponent<Button>();
         entry.targetGraphic = baseImage;
         entry.transition = Selectable.Transition.None;
-        entry.onClick.AddListener(open);
+        if (open != null) entry.onClick.AddListener(open);
         entry.gameObject.AddComponent<MenuPressScale>();
         if (gift)
         {

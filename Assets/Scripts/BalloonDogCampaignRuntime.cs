@@ -28,7 +28,6 @@ public sealed class BalloonDogCampaignRuntime : MonoBehaviour
 
     private GameManager gameManager;
     private PlayerRunner player;
-    private bool privacyNoticeUpdated;
     private Rect lastSafeArea;
     private Vector2Int lastScreenSize;
     private static Sprite roundedSprite;
@@ -58,7 +57,6 @@ public sealed class BalloonDogCampaignRuntime : MonoBehaviour
     {
         gameManager = null;
         player = null;
-        privacyNoticeUpdated = false;
         RefreshLabels();
     }
 
@@ -86,7 +84,6 @@ public sealed class BalloonDogCampaignRuntime : MonoBehaviour
     {
         selector.SetActive(false);
         gameplayProgress.SetActive(false);
-        if (IsActive("ModernPrivacyScreen")) RefreshPrivacyNotice();
     }
 
     private void RefreshProgress()
@@ -176,44 +173,6 @@ public sealed class BalloonDogCampaignRuntime : MonoBehaviour
         gameplayProgress.SetActive(false);
         RefreshLabels();
         ApplySafeArea();
-    }
-
-    private void RefreshPrivacyNotice()
-    {
-        if (privacyNoticeUpdated)
-        {
-            return;
-        }
-
-        // Modern privacy owns its separate Titan One paragraphs and footer.
-        // Do not inject the old monolithic copy over that layout.
-        GameObject privacy = GameObject.Find("ModernPrivacyScreen");
-        if (privacy != null && privacy.transform.Find("PrivacyContent") != null)
-        {
-            privacyNoticeUpdated = true;
-            return;
-        }
-
-        GameObject privacyCopy = GameObject.Find("PrivacyCopy");
-        TMP_Text text = privacyCopy != null
-            ? privacyCopy.GetComponent<TMP_Text>()
-            : null;
-        if (text == null)
-        {
-            return;
-        }
-
-        text.text =
-            "Balloon Dog stores campaign progress, high score, tokens, owned " +
-            "skins, the selected skin and settings only on this device.\n\n" +
-            "The game does not require an account and this release contains " +
-            "no advertising, analytics, cloud save, location, microphone, " +
-            "camera or in-app purchase service.\n\n" +
-            "Deleting the app or clearing its local data may remove progress. " +
-            "If online services are added later, this notice and the public " +
-            "privacy policy must be updated before release.\n\n" +
-            "Privacy notice • Updated August 7, 2026";
-        privacyNoticeUpdated = true;
     }
 
     private void ApplySafeArea()

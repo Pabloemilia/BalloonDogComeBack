@@ -25,6 +25,9 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
     private readonly Quaternion[] pawRotations = new Quaternion[4];
     private static readonly string[] PawNames = { "FrontLeft", "FrontRight", "RearLeft", "RearRight" };
 
+    private readonly List<MeshFilter> pawMeshes = new List<MeshFilter>();
+    private readonly List<Vector3> solePoints = new List<Vector3>();
+    private Transform soleSpace;
     private PhoenixWing leftWing;
     private PhoenixWing rightWing;
     private SkinnedMeshRenderer phoenixRenderer;
@@ -153,7 +156,7 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
         if (skin == null) return;
         skin.SetLocalPositionAndRotation(restPosition, restRotation);
         glide = 0f;
-        float bottom = movingMesh != null ? AnimateClassicPaws(0f) : float.PositiveInfinity;
+        float bottom = movingMesh != null ? AnimateClassicPaws(0f) : FootHeight();
         skins.AlignVisibleFeet(bottom, 0f);
     }
 
@@ -167,6 +170,7 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
         if (skins.CurrentSkinIndex != 0)
         {
             BindSeparatePaws();
+            CacheFeet(visual);
             if (skins.CurrentSkinId == "skin_N\u0130NETA\u0130L") fire = new NinetailFire(skin);
             if (skins.CurrentSkinId == "skin_ObsidianPhoenix_Rigged") BindPhoenixWings(visual);
             return;
@@ -201,6 +205,62 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
         motionBounds.Expand(motionBounds.size.magnitude*.35f);
         movingMesh.bounds = motionBounds;
         feetFilter.sharedMesh = movingMesh;
+    }
+
+    // Culling bounds include empty space for wings and rotated corners.
+    // The rigged skins keep their feet rigid relative to the mesh during the gait.
+    private void CacheFeet(GameObject visual)
+    {
+        var rig = visual.GetComponentInChildren<SkinnedMeshRenderer>();
+        if (rig != null)
+        {
+            soleSpace = rig.transform;
+            var baked = new Mesh();
+            // Bake in renderer space. The world matrix below applies the FBX scale once.
+            rig.BakeMesh(baked, true);
+            baked.GetVertices(solePoints);
+            Destroy(baked);
+            var row = soleSpace.localToWorldMatrix.GetRow(1);
+            float low = float.PositiveInfinity, high = float.NegativeInfinity;
+            foreach (var point in solePoints)
+            {
+                float y = Height(row, point);
+                low = Mathf.Min(low, y);
+                high = Mathf.Max(high, y);
+            }
+            float cutoff = Mathf.Lerp(low, high, .18f);
+            solePoints.RemoveAll(point => Height(row, point) > cutoff);
+            return;
+        }
+        foreach (var part in visual.GetComponentsInChildren<MeshFilter>())
+        {
+            string n = part.name;
+            if (part.sharedMesh != null && (n.StartsWith("Paw_", StringComparison.Ordinal) ||
+                n.StartsWith("Boot_", StringComparison.Ordinal) || n.Contains("_toe_") || n.Contains("_paw_")))
+                pawMeshes.Add(part);
+        }
+    }
+
+    private static float Height(Vector4 row, Vector3 v) =>
+        row.x * v.x + row.y * v.y + row.z * v.z + row.w;
+
+    private float FootHeight()
+    {
+        float bottom = float.PositiveInfinity;
+        if (soleSpace != null)
+        {
+            var row = soleSpace.localToWorldMatrix.GetRow(1);
+            foreach (var point in solePoints) bottom = Mathf.Min(bottom, Height(row, point));
+        }
+        // Project each rounded pad or toe as an ellipsoid, including nonuniform scale.
+        foreach (var part in pawMeshes)
+        {
+            Bounds b = part.sharedMesh.bounds;
+            var row = part.transform.localToWorldMatrix.GetRow(1);
+            var radius = Vector3.Scale(b.extents, new Vector3(row.x, row.y, row.z));
+            bottom = Mathf.Min(bottom, Height(row, b.center) - radius.magnitude);
+        }
+        return bottom;
     }
 
     private void BindPhoenixWings(GameObject visual)
@@ -343,7 +403,7 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
         skin.localRotation = Quaternion.Inverse(skin.parent.rotation)*transform.rotation*rotation*
             Quaternion.Inverse(transform.rotation)*skin.parent.rotation*restRotation;
         if (pawParts.Count > 0) AnimateSeparatePaws(ground, glide, transform.rotation * rotation);
-        float bottom = movingMesh != null ? AnimateClassicPaws(ground) : float.PositiveInfinity;
+        float bottom = movingMesh != null ? AnimateClassicPaws(ground) : FootHeight();
         skins.AlignVisibleFeet(bottom, hover);
         if (form != null && form.IsHelicopterActive) form.UpdateRotorAttachment();
     }
@@ -402,6 +462,9 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
             part.transform.SetLocalPositionAndRotation(part.localPosition,part.localRotation);
         }
         pawParts.Clear();
+        solePoints.Clear();
+        soleSpace = null;
+        pawMeshes.Clear();
         if (feetFilter != null && movingMesh != null) feetFilter.sharedMesh = originalMesh;
         if (movingMesh != null) Destroy(movingMesh);
         feetFilter = null;

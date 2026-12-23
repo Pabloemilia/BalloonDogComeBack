@@ -11,9 +11,11 @@ public sealed class BalloonDogSettingsAssetImporter : AssetPostprocessor
         importer.textureType = TextureImporterType.Sprite;
         importer.spriteImportMode = SpriteImportMode.Single;
         importer.alphaIsTransparency = true;
-        importer.mipmapEnabled = false;
+        bool isSliderKnob = assetPath == "Assets/Resources/SettingsUI/BalloonDogKnob.png";
+        importer.mipmapEnabled = isSliderKnob;
+        if (isSliderKnob) importer.filterMode = FilterMode.Trilinear;
         importer.textureCompression = TextureImporterCompression.Uncompressed;
-        importer.maxTextureSize = 2048;
+        importer.maxTextureSize = isSliderKnob ? 256 : 2048;
         importer.wrapMode = TextureWrapMode.Clamp;
         importer.spritePixelsPerUnit = 100f;
         if (assetPath.EndsWith("Blue.png") || assetPath.EndsWith("Mint.png"))

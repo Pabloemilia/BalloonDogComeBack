@@ -50,6 +50,7 @@ public static class BalloonDogEconomy
     private const int LegendaryInterval = 20;
     // Indexed by BalloonDogSkinRarity. Empty tiers contribute no weight.
     private static readonly int[] CaseWeights = { 40, 28, 17, 10, 5 };
+    public const int LegendaryGemPrice = 500;
     public const int StartingCasePrice = 50 * CoinScale;
     public const int MaximumCasePrice = 600 * CoinScale;
 
@@ -217,11 +218,24 @@ public static class BalloonDogEconomy
         return true;
     }
 
-    /// <summary>
-    /// Deterministic wheel reward: the player sees and receives the next
-    /// unowned skin. There are no probabilities, duplicate rewards or hidden
-    /// outcomes.
-    /// </summary>
+    public static bool TryBuyLegendary(string skinId)
+    {
+        EnsureInitialized();
+        var skin = FindSkin(skinId);
+        if (skin.Id != skinId || skin.Rarity != BalloonDogSkinRarity.Legendary || IsOwned(skinId))
+            return false;
+        int balance = Gems;
+        if (balance < LegendaryGemPrice) return false;
+
+        // Persist the debit, ownership and equipped skin together. Case counters stay unchanged.
+        PlayerPrefs.SetInt(GemsKey, balance - LegendaryGemPrice);
+        PlayerPrefs.SetInt(OwnedSkinPrefix + skinId, 1);
+        PlayerPrefs.SetString(EquippedSkinKey, skinId);
+        BalloonDogOnline.Save();
+        Changed?.Invoke();
+        return true;
+    }
+
     private static int LegendaryMisses =>
         Mathf.Clamp(PlayerPrefs.GetInt(LegendaryMissesKey, 0), 0, LegendaryInterval - 1);
 

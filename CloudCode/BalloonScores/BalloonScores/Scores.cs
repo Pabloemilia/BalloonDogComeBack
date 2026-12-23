@@ -9,11 +9,39 @@ namespace BalloonScores;
 
 public sealed class ModuleSetup : ICloudCodeSetup
 {
-    public void Setup(ICloudCodeConfig config) => config.AddGameApiClient();
+    public void Setup(ICloudCodeConfig config)
+    {
+        config.AddGameApiClient();
+        config.AddSecretClient();
+    }
 }
 
 public class Scores
 {
+    [CloudCodeFunction("DeleteMyData")]
+    public async Task<bool> DeleteMyData(IExecutionContext context, IGameApiClient client, ISecretClient secrets, bool prepareOnly)
+    {
+        var player = context.PlayerId;
+        if (string.IsNullOrWhiteSpace(player)) throw new UnauthorizedAccessException();
+        var key = await secrets.GetSecret(context, "BALLOON_DELETE_KEY");
+        var secret = await secrets.GetSecret(context, "BALLOON_DELETE_SECRET");
+        if (string.IsNullOrWhiteSpace(key.Value) || string.IsNullOrWhiteSpace(secret.Value)) return false;
+        if (prepareOnly) return true;
+        var admin = Unity.Services.CloudCode.Apis.Admin.AdminApiClient.Create();
+        try
+        {
+            await admin.Leaderboards.DeleteLeaderboardPlayerScoreAllLiveLeaderboardsAsync(
+                context, key.Value, secret.Value, Guid.Parse(context.ProjectId), Guid.Parse(context.EnvironmentId), player);
+        }
+        catch (Unity.Services.CloudCode.Shared.ApiException e) when ((int)e.Response.StatusCode is 401 or 403)
+        {
+            // No cloud data has been touched on a rejected admin request.
+            return false;
+        }
+        await client.CloudSaveData.DeleteItemsAsync(context, context.ServiceToken, context.ProjectId, player);
+        return true;
+    }
+
     // Reject impossible runs. The game awards 10 points per metre plus pickup/combo bonuses.
     [CloudCodeFunction("Submit")]
     public async Task<bool> Submit(IExecutionContext context, IGameApiClient client,

@@ -27,6 +27,10 @@ public sealed class BalloonSizeController : MonoBehaviour
     private Transform capturedVisual;
     private float originalColliderRadius;
     private float originalColliderHeight;
+    private Vector3 originalColliderCenter;
+    private float fullColliderHeight;
+    public float CenterShiftY => playerCollider == null ? 0f :
+        transform.TransformVector(playerCollider.center - originalColliderCenter).y;
     private float currentSizeMultiplier;
     private bool forcedSmall;
     private float forcedSmallEndsAt;
@@ -58,6 +62,9 @@ public sealed class BalloonSizeController : MonoBehaviour
 
         originalColliderRadius = playerCollider.radius;
         originalColliderHeight = playerCollider.height;
+        originalColliderCenter = playerCollider.center;
+        fullColliderHeight = Mathf.Max(originalColliderHeight * maximumSizeMultiplier,
+            2f * Mathf.Max(.12f, originalColliderRadius * maximumSizeMultiplier));
 
         if (balloonVisual == null)
         {
@@ -281,6 +288,15 @@ public sealed class BalloonSizeController : MonoBehaviour
         playerCollider.height = Mathf.Max(
             playerCollider.radius * 2f,
             originalColliderHeight * currentSizeMultiplier);
+
+        // Keep the vertical capsule's sole at its full-size local height.
+        // Derive every pose from the original center so repeated changes cannot drift.
+        if (playerCollider.direction == 1)
+        {
+            Vector3 center = originalColliderCenter;
+            center.y += (playerCollider.height - fullColliderHeight) * .5f;
+            if (playerCollider.center != center) playerCollider.center = center;
+        }
     }
 
     private void OnDisable()
