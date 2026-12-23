@@ -11,6 +11,28 @@ public sealed class BalloonDogEndlessTests
     private static Type Runtime(string name) => Type.GetType(name+", Assembly-CSharp", true);
 
     [Test]
+    public void TutorialExcludesDistanceOriginShiftsAndBonuses()
+    {
+        var host = new GameObject("TutorialScoring");
+        try
+        {
+            Type type = Runtime("ScoreController");
+            Component score = host.AddComponent(type);
+            var set = type.GetMethod("SetTutorial", BindingFlags.Instance | BindingFlags.NonPublic);
+            set.Invoke(score, new object[] { true });
+            host.transform.position = Vector3.forward * 100;
+            type.GetMethod("ShiftOrigin").Invoke(score, new object[] { 896f });
+            type.GetMethod("AddBonus").Invoke(score, new object[] { 200 });
+            Assert.That(type.GetProperty("CurrentScore").GetValue(score), Is.EqualTo(0));
+            set.Invoke(score, new object[] { false });
+            Assert.That(type.GetProperty("DistanceTravelled").GetValue(score), Is.EqualTo(0d));
+            host.transform.position += Vector3.forward * 3;
+            Assert.That(type.GetProperty("CurrentScore").GetValue(score), Is.EqualTo(30));
+        }
+        finally { UnityEngine.Object.DestroyImmediate(host); }
+    }
+
+    [Test]
     public void PaletteChangesAtFixedRoadBoundariesAndCyclesAfterFourStages()
     {
         var host = new GameObject("PaletteRoadTest");

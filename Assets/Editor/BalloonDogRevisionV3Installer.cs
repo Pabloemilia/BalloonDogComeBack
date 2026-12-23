@@ -622,7 +622,7 @@ public static class BalloonDogRevisionV3Installer
         tmp.text = text;
         tmp.fontSize = size;
         tmp.color = Color.white;
-        tmp.enableWordWrapping = true;
+        tmp.textWrappingMode = TMPro.TextWrappingModes.Normal;
         return tmp;
     }
 

@@ -335,8 +335,7 @@ public static class BalloonDogRevisionV5Installer
     private static void ConfigurePickups()
     {
         AirPickup[] pickups = Object.FindObjectsByType<AirPickup>(
-            FindObjectsInactive.Include,
-            FindObjectsSortMode.None);
+            FindObjectsInactive.Include);
 
         foreach (AirPickup pickup in pickups)
         {

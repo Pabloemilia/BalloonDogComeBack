@@ -22,7 +22,9 @@ public static class BalloonDogReleaseSettings
     {
         PlayerSettings.companyName = "Balloon Dog Studio";
         PlayerSettings.productName = "Balloon Dog";
-        PlayerSettings.bundleVersion = "1.0.0";
+        // Opening the Editor must never roll back an existing release.
+        if (string.IsNullOrWhiteSpace(PlayerSettings.bundleVersion))
+            PlayerSettings.bundleVersion = "1.0.0";
         PlayerSettings.SetApplicationIdentifier(
             NamedBuildTarget.Android,
             AndroidIdentifier);
@@ -34,7 +36,8 @@ public static class BalloonDogReleaseSettings
         PlayerSettings.allowedAutorotateToLandscapeLeft = false;
         PlayerSettings.allowedAutorotateToLandscapeRight = false;
 
-        PlayerSettings.Android.bundleVersionCode = 1;
+        if (PlayerSettings.Android.bundleVersionCode < 1)
+            PlayerSettings.Android.bundleVersionCode = 1;
         PlayerSettings.Android.minSdkVersion =
             AndroidSdkVersions.AndroidApiLevel26;
         PlayerSettings.Android.targetSdkVersion =

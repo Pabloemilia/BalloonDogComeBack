@@ -596,25 +596,33 @@ public sealed class BalloonDogEconomyTests
         string Value() => (string)text.GetType().GetProperty("text").GetValue(text);
         Assert.That(page.transform.Find("PackWallet/ThemePillIcon").GetComponent<Image>().sprite, Is.Not.Null);
         Component other = page.transform.Find(gems ? "PackCoins/Label" : "PackGems/Label").GetComponent(text.GetType());
-        Economy(gems ? "AddCoins" : "AddGems", 30);
-        Assert.That(text.GetType().GetProperty("text").GetValue(other), Is.EqualTo("30"));
-        Assert.That(Value(), Is.EqualTo("0"));
-        if (gems) Economy("AddGems", 5000);
-        else
+        // EditMode does not send the wallet's subscription callbacks.
+        Call(counter, "OnEnable");
+        try
         {
-            Economy("AddGems", 50);
-            page.transform.Find("CurrencyLayout/COINSPack1").GetComponent<Button>().onClick.Invoke();
+            Economy(gems ? "AddCoins" : "AddGems", 30);
             Assert.That(text.GetType().GetProperty("text").GetValue(other), Is.EqualTo("30"));
-            Assert.That(Balance("Coins"), Is.EqualTo(5000));
+            Assert.That(Value(), Is.EqualTo("0"));
+            if (gems) Economy("AddGems", 5000);
+            else
+            {
+                Economy("AddGems", 50);
+                page.transform.Find("CurrencyLayout/COINSPack1").GetComponent<Button>().onClick.Invoke();
+                Assert.That(text.GetType().GetProperty("text").GetValue(other), Is.EqualTo("30"));
+                Assert.That(Balance("Coins"), Is.EqualTo(5000));
+            }
+            Set(counter, "elapsed", .67f);
+            Call(counter, "Update");
+            Assert.That(Value(), Is.Not.EqualTo("0"));
+            Assert.That(Value(), Is.Not.EqualTo(5000.ToString("N0")));
+            Economy(gems ? "AddGems" : "AddCoins", 15000);
+            Call(counter, "OnDisable");
+            page.SetActive(false);
+            page.SetActive(true);
+            Call(counter, "OnEnable");
+            Assert.That(Value(), Is.EqualTo(20000.ToString("N0")));
         }
-        Set(counter, "elapsed", .67f);
-        Call(counter, "Update");
-        Assert.That(Value(), Is.Not.EqualTo("0"));
-        Assert.That(Value(), Is.Not.EqualTo(5000.ToString("N0")));
-        Economy(gems ? "AddGems" : "AddCoins", 15000);
-        page.SetActive(false);
-        page.SetActive(true);
-        Assert.That(Value(), Is.EqualTo(20000.ToString("N0")));
+        finally { Call(counter, "OnDisable"); }
     }
 
     [TestCase(false)]
@@ -641,7 +649,7 @@ public sealed class BalloonDogEconomyTests
         {
             Component quantity = layout.Find(currency + "PackAmount" + (i + 1)).GetComponent(textType);
             Assert.That((string)textType.GetProperty("text").GetValue(quantity),
-                Is.EqualTo(expected[i].ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"))));
+                Is.EqualTo(expected[i].ToString("N0", System.Globalization.CultureInfo.InvariantCulture)));
             Transform button = layout.Find(currency + "Pack" + (i + 1));
             Component price = button.Find("PressContent/PackPrice").GetComponent(textType);
             Assert.That((string)textType.GetProperty("text").GetValue(price), Is.EqualTo(prices[i]));

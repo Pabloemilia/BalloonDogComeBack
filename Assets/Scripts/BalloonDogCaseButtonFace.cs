@@ -17,11 +17,11 @@ public sealed class BalloonDogCaseButtonFace : Image
         new Vector2(1563,614), new Vector2(1503,631), new Vector2(318,631),
         new Vector2(258,614), new Vector2(215,582), new Vector2(188,536)
     };
-    private float depth;
+    private float pressDepth;
     public void SetDepth(float value)
     {
-        if (Mathf.Approximately(depth, value)) return;
-        depth = value;
+        if (Mathf.Approximately(pressDepth, value)) return;
+        pressDepth = value;
         SetVerticesDirty();
     }
 
@@ -66,7 +66,7 @@ public sealed class BalloonDogCaseButtonFace : Image
             Vector2 unit = new Vector2(p.x / 1821f, 1f - p.y / 864f);
             Vector2 pos = new Vector2(r.x + unit.x * r.width, r.y + unit.y * r.height);
             Vector2 center = new Vector2(r.center.x, r.y + (1f - 460f / 864f) * r.height);
-            pos = center + (pos - center) * (1f - 0.025f * depth) + Vector2.down * (5f * depth);
+            pos = center + (pos - center) * (1f - 0.025f * pressDepth) + Vector2.down * (5f * pressDepth);
             points.Add(pos);
             vh.AddVert(pos, tint, new Vector2(Mathf.Lerp(uv.x, uv.z, unit.x), Mathf.Lerp(uv.y, uv.w, unit.y)));
         }

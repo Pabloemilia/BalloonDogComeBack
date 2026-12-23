@@ -68,6 +68,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
 
     private Canvas canvas;
     private Canvas pauseCanvas;
+    private BalloonDogBalloonThemeRuntime menuTheme;
     private RectTransform safeRoot;
     private RectTransform pauseSafeRoot;
     private GameObject mainScreen;
@@ -124,9 +125,6 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
     private Button collectionNextButton;
     private BalloonDogCollectionStudio collectionStudio;
     private readonly List<Image> menuPreviewParts = new List<Image>();
-    private int lastKnownCoins = -1;
-    private int lastKnownGems = -1;
-    private string lastKnownSkin = string.Empty;
     private Button resultBonusButton;
     private TMP_Text resultBonusHint;
     private TMP_Text resultMenuLabel;
@@ -244,6 +242,8 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         DisableWorldLabels();
         EnsureEventSystem();
         BuildInterface();
+        menuTheme = FindAnyObjectByType<BalloonDogBalloonThemeRuntime>();
+        menuTheme?.BindInterface(canvas, pauseCanvas);
 
         if (gameManager != null)
         {
@@ -336,9 +336,6 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         pauseActionInProgress = false;
         pauseAnimator = null;
         toastTimer = 0f;
-        lastKnownCoins = -1;
-        lastKnownGems = -1;
-        lastKnownSkin = string.Empty;
         resultRewardGranted = false;
         lastRunReward = 0;
         gemAdPending = false;
@@ -423,14 +420,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             HandleGameEnded();
         }
 
-        int coins = BalloonDogEconomy.Coins;
-        int gems = BalloonDogEconomy.Gems;
-        string skinId = BalloonDogEconomy.EquippedSkinId;
-        if (coins != lastKnownCoins || gems != lastKnownGems || skinId != lastKnownSkin)
-        {
-            RefreshPersistentViews();
-        }
-
+        // Wallet and skin updates arrive through BalloonDogEconomy.Changed.
         RefreshGameplayStats();
         UpdateMissionsPopup();
         BalloonDogScores.Tick();
@@ -706,21 +696,25 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
 
         CreateTopBar(marketScreen.transform, "Market",
             () => ShowSettingsScreen(SettingsReturnTarget.Main));
-        CreateMarketFontText(marketScreen.transform, "MarketTitle", "MARKET",
+        // Leave the wallet and settings anchored to the safe area.
+        RectTransform body = CreateRect("MarketBody", marketScreen.transform);
+        Stretch(body);
+        body.gameObject.AddComponent<BalloonDogMarketFit>();
+        CreateMarketFontText(body, "MarketTitle", "MARKET",
             new Vector2(0f, 825f), new Vector2(750f, 170f), 112f);
-        CreatePauseTitleAccents(marketScreen.transform, 825f);
+        CreatePauseTitleAccents(body, 825f);
 
         marketSkinsTabButton = CreateMarketArtworkButton(
-            marketScreen.transform, "MarketSkinsTabButton", "SKINS",
+            body, "MarketSkinsTabButton", "SKINS",
             new Vector2(-265f, 645f), new Vector2(525f, 225f),
             () => ShowMarketTab(true), 60f);
         marketExtrasTabButton = CreateMarketArtworkButton(
-            marketScreen.transform, "MarketExtrasTabButton", "EXTRAS",
+            body, "MarketExtrasTabButton", "EXTRAS",
             new Vector2(265f, 645f), new Vector2(525f, 225f),
             () => ShowMarketTab(false), 60f);
 
         RectTransform shelves = CreateCard(
-            marketScreen.transform, "MarketShelvesCard",
+            body, "MarketShelvesCard",
             new Vector2(0f, -115f), new Vector2(910f, 1260f),
             MenuBlueDark, new Color(0.32f, 0.87f, 1f, 0.68f));
 
@@ -737,7 +731,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         BuildMarketExtras(extrasPanel);
 
         Button home = CreateMarketArtworkButton(
-            marketScreen.transform, "MarketClose", "HOME",
+            body, "MarketClose", "HOME",
             new Vector2(-270f, -885f), new Vector2(530f, 230f),
             ShowMainScreen, 61f);
         Image homeIcon = CreateResourceImage(home.transform, "HomeIcon",
@@ -750,7 +744,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         homeLabel.rectTransform.anchoredPosition = new Vector2(82f, 5f);
         homeLabel.rectTransform.sizeDelta = new Vector2(340f, 150f);
         Button collection = CreateMarketArtworkButton(
-            marketScreen.transform, "MarketSkins", "COLLECTION",
+            body, "MarketSkins", "COLLECTION",
             new Vector2(270f, -885f), new Vector2(530f, 230f),
             ShowSkinsScreen, 46f);
         Image collectionIcon = CreateResourceImage(
@@ -1076,7 +1070,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         Text titleText = CreateMarketFontText(
             pressContent, "OfferTitle", title,
             new Vector2(0f, isWatchAd ? 174f : hasPrice ? -30f : -97f),
-            new Vector2(450f, 74f), isWatchAd ? 46f : 41f);
+            new Vector2(382f, 74f), isWatchAd ? 46f : 41f);
         titleText.horizontalOverflow = HorizontalWrapMode.Overflow;
         titleText.verticalOverflow = VerticalWrapMode.Overflow;
         AddGraphicShadow(titleText, new Color(0.03f, 0.12f, 0.28f, 0.72f),
@@ -1086,7 +1080,8 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         {
             Text rewardText = CreateMarketFontText(
                 pressContent, "RewardText", "+5 GEMS",
-                new Vector2(0f, -165f), new Vector2(450f, 80f), 48f);
+                new Vector2(0f, -165f), new Vector2(382f, 80f), 48f);
+            rewardText.horizontalOverflow = HorizontalWrapMode.Overflow;
             rewardText.alignment = TextAnchor.MiddleCenter;
             AddGraphicShadow(rewardText,
                 new Color(0.03f, 0.12f, 0.28f, 0.72f), new Vector2(0f, -3f));
@@ -1154,7 +1149,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             Vector2 origin = CurrencyPoint(priceFaces[i].center);
             int quantity = gems ? gemAmount : BalloonDogEconomy.ScaleCoins(gemAmount * 10);
             CreateCurrencyLabel(layout, currency + "PackAmount" + (i + 1),
-                quantity.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("tr-TR")),
+                quantity.ToString("N0", System.Globalization.CultureInfo.InvariantCulture),
                 quantityCentres[i], new Vector2(i == 4 ? 495f : 440f, 125f), 98f);
             CreateCurrencyArtworkButton(layout, currency + "Pack" + (i + 1), priceFaces[i],
                 gems ? prices[i] : gemAmount.ToString(), 70f, !gems, () =>
@@ -1190,7 +1185,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         label.enableAutoSizing = true;
         label.fontSizeMax = fontSize;
         label.fontSizeMin = fontSize * .45f;
-        label.enableWordWrapping = false;
+        label.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
         label.outlineColor = new Color(.015f, .045f, .20f, 1f);
         label.outlineWidth = .22f;
         return label;
@@ -1412,7 +1407,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         // Keep the dark shelf behind the skins grid, but let Extras cards
         // float directly over the market background.
         Transform shelvesTransform = marketScreen != null
-            ? marketScreen.transform.Find("MarketShelvesCard")
+            ? marketScreen.transform.Find("MarketBody/MarketShelvesCard")
             : null;
         if (shelvesTransform != null)
         {
@@ -1574,12 +1569,12 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             preview.color = Color.clear;
             collectionStudio.Register(skin.Id, preview);
             CreatePauseText(card, "SkinRarity", skin.Rarity.ToString().ToUpperInvariant(),
-                new Vector2(0f, -9f), new Vector2(380f, 24f), 20f,
+                new Vector2(0f, -6f), new Vector2(380f, 32f), 27f,
                 GetRarityLabelColor(skin.Rarity), TextAlignmentOptions.Center);
             TMP_Text skinName = CreatePauseText(card, "SkinName", skin.DisplayName,
-                new Vector2(0f, -40f), new Vector2(380f, 40f), 31f,
+                new Vector2(0f, -44f), new Vector2(380f, 40f), 31f,
                 Color.white, TextAlignmentOptions.Center);
-            skinName.enableWordWrapping = false;
+            skinName.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             skinName.enableAutoSizing = true;
             skinName.fontSizeMin = 16f;
             skinName.fontSizeMax = 31f;
@@ -1644,7 +1639,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         panel.raycastTarget = false;
         CreateResourceImage(save, "SaveIcon", "SettingsUI/cloud", new Vector2(-340f, 0f), new Vector2(85f, 85f));
         CreatePauseText(save, "SaveLabel", "SAVE DATA", new Vector2(-65f, 0f), new Vector2(400f, 100f), 44f, Color.white, TextAlignmentOptions.Left);
-        CreatePauseText(save, "SaveValue", "LOCAL DEVICE", new Vector2(275f, 0f), new Vector2(280f, 100f), 30f, Color.white, TextAlignmentOptions.Center);
+        FitLanguageText(CreatePauseText(save, "SaveValue", "DEVICE + CLOUD", new Vector2(275f, 0f), new Vector2(280f, 100f), 30f, Color.white, TextAlignmentOptions.Center));
 
         CreatePauseActionButton(content, "SettingsPrivacyButton", "PRIVACY NOTICE",
             "SettingsUI/shield-lock-outline", "SettingsUI/Blue",
@@ -1800,8 +1795,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         AddTextShadow(heading, new Color(0.02f, 0.24f, 0.55f, 0.45f), new Vector2(0f, -4f));
 
         CreatePrivacyParagraph(card, "PrivacyLocalData",
-            "Balloon Dog stores mission progress, high scores, coins, gems, owned skins, " +
-            "the selected skin and settings on this device.",
+            "Progress, scores, coins, gems and skins are saved on this device and in Unity Cloud Save. Settings stay on this device.",
             new Vector2(0f, 225f), new Vector2(800f, 200f));
         CreatePrivacyDivider(card, 105f);
         CreatePrivacyParagraph(card, "PrivacyServices",
@@ -1809,10 +1803,10 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             new Vector2(0f, -40f), new Vector2(800f, 250f));
         CreatePrivacyDivider(card, -185f);
         CreatePrivacyParagraph(card, "PrivacyDeletion",
-            "Deleting the app or clearing its local data may remove your saved progress.",
+            "Cloud saves use your Unity guest ID. Deleting the app or its data may prevent access to your save. Cloud data may remain.",
             new Vector2(0f, -340f), new Vector2(800f, 270f));
         CreatePauseText(card, "PrivacyNoticeDate",
-            "Privacy notice • Updated December 15, 2026", new Vector2(0f, -515f),
+            "Privacy notice • Updated December 23, 2026", new Vector2(0f, -515f),
             new Vector2(820f, 55f), 25f, Color.white, TextAlignmentOptions.Center);
         // Keep this name for the Android back-button handler.
         CreatePauseActionButton(card, "PrivacyBackButton", "GOT IT", null, "SettingsUI/Mint",
@@ -1825,7 +1819,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
     {
         TMP_Text text = CreatePauseText(parent, name, copy, position, size,
             36f, Color.white, TextAlignmentOptions.TopLeft);
-        text.enableWordWrapping = true;
+        text.textWrappingMode = TMPro.TextWrappingModes.Normal;
         text.enableAutoSizing = true;
         text.fontSizeMin = 23f;
         text.fontSizeMax = 36f;
@@ -2144,7 +2138,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         // The bonus button stays free of decorative stars.
         // Keep the hint below the visible button and independent of its press scale.
         TMP_Text hint = CreatePauseText(parent, "BonusHint",
-            "Watch an ad to claim 2x reward",
+            "Watch an ad to double your reward",
             position + new Vector2(0f, -205f),
             new Vector2(780f, 48f), 30f,
             new Color(0.02f, 0.29f, 0.35f, 1f),
@@ -2487,7 +2481,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         TMP_Text hint = CreatePauseText(
             content,
             "PauseHint",
-            "—  GAME IS SAFE  —",
+            "—  GAME PAUSED  —",
             new Vector2(0f, -705f),
             new Vector2(620f, 52f),
             26f,
@@ -3175,14 +3169,14 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
     private Slider CreateVolumeSlider(Transform parent, bool music)
     {
         RectTransform root = CreateRect(music ? "MusicVolume" : "EffectsVolume", parent);
-        SetRect(root, new Vector2(85f, 0f), new Vector2(324f, 128f));
+        SetRect(root, new Vector2(104f, 0f), new Vector2(282f, 128f));
         root.gameObject.AddComponent<Image>().color = Color.clear;
         Slider slider = root.gameObject.AddComponent<Slider>();
         slider.navigation = new Navigation { mode = Navigation.Mode.None };
         slider.transition = Selectable.Transition.None;
         slider.wholeNumbers = true;
         slider.maxValue = 100f;
-        Image track = CreateImage(root, "Track", Vector2.zero, new Vector2(266f, 26f),
+        Image track = CreateImage(root, "Track", Vector2.zero, new Vector2(226f, 26f),
             new Color(.02f,.22f,.43f,.8f), false);
         track.sprite = GetRoundedSprite();
         track.type = Image.Type.Sliced;
@@ -3246,7 +3240,9 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
             38f, Color.white, TextAlignmentOptions.Center);
         if (label == "MUSIC" || label == "SFX")
         {
-            SetRect(caption.rectTransform, new Vector2(-181f, 0f), new Vector2(166f, 100f));
+            SetRect(caption.rectTransform, new Vector2(-163f, 0f), new Vector2(214f, 100f));
+            caption.fontSizeMin = 30f;
+            caption.fontSizeMax = 52f;
             SetRect(stateLabel.rectTransform, new Vector2(325f, 0f), new Vector2(142f, 100f));
             stateLabel.enableAutoSizing = true;
             stateLabel.fontSizeMin = 21f;
@@ -3465,7 +3461,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         HideAllScreens();
         gameplayOverlay.SetActive(false);
         mainScreen.SetActive(true);
-        FindAnyObjectByType<BalloonDogBalloonThemeRuntime>()?.RefreshMainMenu();
+        menuTheme?.RefreshMainMenu();
         DisableLegacyPanels();
         RefreshPersistentViews();
     }
@@ -3622,7 +3618,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         {
             resultReasonText.text = string.IsNullOrWhiteSpace(gameManager.LastEndReason)
                 ? "KEEP GOING"
-                : gameManager.LastEndReason.ToUpperInvariant();
+                : BalloonDogLanguage.Translate(gameManager.LastEndReason.ToUpperInvariant());
         }
         resultScoreText.text = gameManager.LastScore.ToString("N0");
         resultBestText.text = GameManager.BestScore.ToString("N0");
@@ -3843,9 +3839,6 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         int coins = BalloonDogEconomy.Coins;
         int gems = BalloonDogEconomy.Gems;
         BalloonDogSkinDefinition equipped = BalloonDogEconomy.EquippedSkin;
-        lastKnownCoins = coins;
-        lastKnownGems = gems;
-        lastKnownSkin = equipped.Id;
 
         if (coinText != null)
         {
@@ -4238,7 +4231,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         label.color = color;
         BalloonDogTitanFont.Apply(label);
         label.alignment = alignment;
-        label.enableWordWrapping = false;
+        label.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
         label.overflowMode = TextOverflowModes.Ellipsis;
         if (BalloonDogLanguage.HasTranslation(text) || name is "SkinStatus" or "ToastText" or "PermanentHint" or "Caption")
             FitLanguageText(label);
@@ -4705,6 +4698,36 @@ public sealed class BalloonDogPackWallet : MonoBehaviour
         }
         icon.localScale = Vector3.one * (1f + .18f * (1f - Mathf.Repeat(time / Interval, 1f)));
         if (time >= .94f) ResetBalance();
+    }
+}
+
+/// <summary>Fits the market controls below the wallet in the safe area.</summary>
+[RequireComponent(typeof(RectTransform))]
+public sealed class BalloonDogMarketFit : MonoBehaviour
+{
+    private void OnEnable() => Fit();
+
+    private void OnRectTransformDimensionsChange()
+    {
+        if (isActiveAndEnabled) Fit();
+    }
+
+    private void Fit()
+    {
+        var body = (RectTransform)transform;
+        if (body.parent is not RectTransform parent) return;
+        Rect area = parent.rect;
+        if (area.width <= 0f || area.height <= 0f) return;
+
+        // Authored content spans Y = -1000 to +910. Keep it clear of the
+        // wallet row and leave room for the bottom buttons on wide screens.
+        const float header = 132f, bottom = 24f;
+        float scale = Mathf.Clamp(Mathf.Min(area.width / 1100f,
+            (area.height - header - bottom) / 1910f), .01f, 1f);
+        body.localScale = new Vector3(scale, scale, 1f);
+        float lower = bottom + 1000f * scale - area.height * .5f;
+        float upper = area.height * .5f - header - 910f * scale;
+        body.anchoredPosition = new Vector2(0f, Mathf.Clamp(0f, lower, upper));
     }
 }
 

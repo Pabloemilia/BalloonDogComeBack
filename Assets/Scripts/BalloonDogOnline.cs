@@ -21,9 +21,12 @@ internal sealed class BalloonDogOnline : MonoBehaviour
     internal static bool Restored { get; private set; }
     bool ready, loaded, busy, conflict, suspended, verify;
     bool offlineTest = false;
+    bool connectionFailed;
+    float showConnectionAt;
     float nextCheck, nextSave, deadline, previousScale;
     string owner, revision, confirmed, uncertain;
     GameObject cover;
+    Image shade;
     Text label;
 
     void Awake()
@@ -60,12 +63,13 @@ internal sealed class BalloonDogOnline : MonoBehaviour
         if (Application.internetReachability == NetworkReachability.NotReachable)
         {
             Block();
+            connectionFailed = true;
             nextCheck = 0;
             return;
         }
         if (busy)
         {
-            if (now >= deadline && ready) Block();
+            if (now >= deadline) { Block(); connectionFailed = true; }
             return;
         }
         if (now >= nextCheck || (ready && now >= nextSave && PlayerPrefs.GetInt(Pending) == 1))
@@ -76,6 +80,14 @@ internal sealed class BalloonDogOnline : MonoBehaviour
     {
         if (!ready)
         {
+            // Give brief run checks time to finish without flashing a dialog.
+            if (!conflict && (connectionFailed || Time.realtimeSinceStartup >= showConnectionAt))
+            {
+                shade.color = new Color(.025f, .11f, .26f, .84f);
+                if (!label.enabled) label.font = BalloonDogTitanFont.Source ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                label.text = BalloonDogLanguage.Translate(connectionFailed ? "NO CONNECTION" : "RECONNECTING");
+                label.enabled = true;
+            }
             if (Time.timeScale > 0f) previousScale = Time.timeScale;
             Time.timeScale = 0f;
             var events = EventSystem.current;
@@ -99,11 +111,15 @@ internal sealed class BalloonDogOnline : MonoBehaviour
         ready = false;
         verify = true;
         Time.timeScale = 0;
+        if (cover.activeSelf && !conflict) return;
+        showConnectionAt = Time.realtimeSinceStartup + 1.5f;
         cover.SetActive(true);
-        label.font = BalloonDogLanguage.Instance.CurrentCode == "ru" ? BalloonDogTitanFont.Source : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        label.text = conflict ? Local("Save changed. Restart the game.", "Kayıt değişti. Oyunu yeniden aç.", "Reinicia el juego.", "Spiel neu starten.", "Сохранение изменилось. Перезапусти игру.") :
-            Local("Connecting to cloud…\nInternet required", "Buluta bağlanılıyor…\nİnternet bağlantısı gerekli",
-                  "Conectando…\nSe necesita internet", "Verbindung läuft…\nInternet erforderlich", "Подключение к облаку…\nНужен интернет");
+        shade.color = conflict ? new Color(.025f, .11f, .26f, .84f) : Color.clear;
+        label.enabled = conflict;
+        if (!conflict) return;
+
+        label.font = BalloonDogTitanFont.Source ?? Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        label.text = Local("Save changed. Restart the game.", "Kayıt değişti. Oyunu yeniden aç.", "La partida guardada ha cambiado. Reinicia el juego.", "Der Spielstand hat sich geändert. Starte das Spiel neu.", "Сохранение изменилось. Перезапусти игру.");
     }
 
     void Remember()
@@ -200,6 +216,7 @@ internal sealed class BalloonDogOnline : MonoBehaviour
             }
             if (!ready)
             {
+                connectionFailed = false;
                 ready = true;
                 cover.SetActive(false);
                 Time.timeScale = BalloonDogSceneFlow.IsBusy ? 0f : previousScale;
@@ -212,6 +229,7 @@ internal sealed class BalloonDogOnline : MonoBehaviour
             Debug.LogWarning("Cloud sync: " + e.GetType().Name);
             if (e is FormatException) conflict = true;
             Block();
+            connectionFailed = true;
             nextCheck = Time.realtimeSinceStartup + 4f;
         }
         finally { busy = false; }
@@ -223,6 +241,7 @@ internal sealed class BalloonDogOnline : MonoBehaviour
     void BuildCover()
     {
         cover = new GameObject("CloudConnection", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
+        cover.SetActive(false);
         cover.transform.SetParent(transform, false);
         var canvas = cover.GetComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -230,12 +249,12 @@ internal sealed class BalloonDogOnline : MonoBehaviour
         var scaler = cover.GetComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1080,1920);
-        var shade = new GameObject("InputShield", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+        shade = new GameObject("InputShield", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
         shade.rectTransform.SetParent(cover.transform, false);
         shade.rectTransform.anchorMin = Vector2.zero;
         shade.rectTransform.anchorMax = Vector2.one;
         shade.rectTransform.sizeDelta = Vector2.zero;
-        shade.color = new Color(.025f,.11f,.26f,.84f);
+        shade.color = Color.clear;
         label = new GameObject("ConnectionStatus", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
         label.rectTransform.SetParent(shade.transform, false);
         label.rectTransform.sizeDelta = new Vector2(920,340);

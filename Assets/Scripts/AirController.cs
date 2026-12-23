@@ -40,7 +40,7 @@ public sealed class AirController : MonoBehaviour
 
         if (currentAir <= 0f)
         {
-            TriggerOutOfAir("HAVA BİTTİ");
+            TriggerOutOfAir("OUT OF AIR");
         }
     }
 
@@ -111,7 +111,7 @@ public sealed class AirController : MonoBehaviour
         SetAir(currentAir + amount);
     }
 
-    public void EmptyAir(string reason = "BALON PATLADI")
+    public void EmptyAir(string reason = "BALLOON POPPED")
     {
         if (ranOutOfAir || Time.time < continueProtectionUntil)
         {
@@ -130,7 +130,7 @@ public sealed class AirController : MonoBehaviour
 
         if (currentAir <= 0f)
         {
-            TriggerOutOfAir("HAVA BİTTİ");
+            TriggerOutOfAir("OUT OF AIR");
         }
     }
 

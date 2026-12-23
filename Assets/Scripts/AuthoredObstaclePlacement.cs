@@ -22,7 +22,7 @@ public sealed class AuthoredObstaclePlacement : MonoBehaviour
     public static void InstallScene()
     {
         foreach (Animator animator in Object.FindObjectsByType<Animator>(
-                     FindObjectsInactive.Include, FindObjectsSortMode.None))
+                     FindObjectsInactive.Include))
             PreservePlacement(animator);
     }
 

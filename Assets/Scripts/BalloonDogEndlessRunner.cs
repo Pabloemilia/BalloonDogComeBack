@@ -131,9 +131,9 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
         form = runner.GetComponent<PlayerFormController>();
         var difficulty = runner.GetComponent<DifficultyDirector>();
         if (difficulty != null) difficulty.enabled = false;
-        foreach (var component in FindObjectsByType<ProgressDisplay>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        foreach (var component in FindObjectsByType<ProgressDisplay>(FindObjectsInactive.Include))
             component.enabled = false;
-        foreach (var banner in FindObjectsByType<SectionBannerController>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+        foreach (var banner in FindObjectsByType<SectionBannerController>(FindObjectsInactive.Include))
         {
             banner.enabled = false;
             banner.Retire();
@@ -157,6 +157,7 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
             tutorial = true;
         }
 #endif
+        if (tutorial) score?.SetTutorial(true);
         random = new System.Random(Guid.NewGuid().GetHashCode());
         poolRoot=new GameObject("TrapPool").transform;
         poolRoot.SetParent(transform,false);
@@ -531,7 +532,7 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
         body.position=playerPosition;
         runner.transform.position=playerPosition;
         score?.ShiftOrigin(amount);
-        foreach(var camera in FindObjectsByType<RunnerCameraFollow>(FindObjectsSortMode.None))
+        foreach(var camera in FindObjectsByType<RunnerCameraFollow>())
             camera.ApplyWorldShift(runner.transform,shift);
         Physics.SyncTransforms();
         body.interpolation=interpolation;
@@ -540,7 +541,7 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
     private static readonly string[] TutorialPrompts =
     {
         "DRAG LEFT to move", "DRAG RIGHT to move", "TAP THE BLUE BUTTON to shrink",
-        "DOUBLE TAP to fly", "DOUBLE TAP again to land"
+        "DOUBLE-TAP to fly", "DOUBLE-TAP again to land"
     };
     private RectTransform swipeGuide;
     private CanvasGroup swipeHand;
@@ -640,7 +641,10 @@ public sealed class BalloonDogEndlessRunner : MonoBehaviour
         if (tutorialStep < TutorialPrompts.Length) return;
         tutorial=false;PlayerPrefs.SetInt(TutorialKey,1);BalloonDogOnline.Save();air?.ResetToFull();
         paletteStartDistance = origin + runner.transform.position.z;
-        endlessStartDistance=score!=null ? score.DistanceTravelled : origin+runner.transform.position.z;
+        // Track generation stays in world coordinates even when scoring restarts.
+        endlessStartDistance = paletteStartDistance;
+        score?.SetTutorial(false);
+        GameManager.Instance?.BeginScoredRun();
         // Update individual rows, including the current chunk. Filtering by
         // chunk start used to leave up to a hundred metres empty after learning.
         var ahead=new List<Chunk>(chunks);ahead.Sort((a,b)=>a.start.CompareTo(b.start));

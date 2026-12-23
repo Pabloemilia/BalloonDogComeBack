@@ -8,26 +8,13 @@ using UnityEngine.UI;
 /// </summary>
 public sealed class BalloonDogMarketSilhouetteRuntime : MonoBehaviour
 {
-    private const string RuntimeObjectName = "__BalloonDogMarketSilhouetteRuntime";
+    // Legacy slot layouts can still attach this component. The capsule shop needs no silhouette.
     private const string ModelResourcePath = "Models/BalloonDog/BalloonDog";
     private const int PreviewLayer = 31;
 
     private static RenderTexture silhouetteTexture;
     private static bool renderAttempted;
     private float nextRefreshTime;
-
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-    private static void CreateRuntime()
-    {
-        if (GameObject.Find(RuntimeObjectName) != null)
-        {
-            return;
-        }
-
-        GameObject runtime = new GameObject(RuntimeObjectName);
-        DontDestroyOnLoad(runtime);
-        runtime.AddComponent<BalloonDogMarketSilhouetteRuntime>();
-    }
 
     private void Update()
     {
@@ -217,7 +204,7 @@ public sealed class BalloonDogMarketSilhouetteRuntime : MonoBehaviour
         RenderTexture texture = new RenderTexture(512, 300, 16, RenderTextureFormat.ARGB32)
         {
             name = "BalloonDogMarketSilhouette",
-            antiAliasing = 4,
+            antiAliasing = PerformanceBootstrap.UseBudgetGraphics ? 1 : 4,
             filterMode = FilterMode.Bilinear,
             wrapMode = TextureWrapMode.Clamp,
             hideFlags = HideFlags.HideAndDontSave

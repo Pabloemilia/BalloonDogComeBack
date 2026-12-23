@@ -15,7 +15,7 @@ public sealed class GameManager : MonoBehaviour
     private bool isGameOver;
     private BalloonDogContinuePrompt continuePrompt;
     private BalloonDogDeathAnimation deathAnimation;
-    private bool runStarted;
+    private bool runStarted, scoringStarted;
     private ScoreController missionScore;
     private float elapsedRunSeconds;
     private bool rewardsSettled;
@@ -82,7 +82,12 @@ public sealed class GameManager : MonoBehaviour
         }
     }
 
-    public void TriggerGameOver(string reason = "HAVA BİTTİ")
+    private string BuildEndSummary() =>
+        BalloonDogLanguage.Translate(LastEndReason ?? string.Empty) + "\n" +
+        BalloonDogLanguage.Translate("SCORE") + ": " + LastScore + "\n" +
+        BalloonDogLanguage.Translate("BEST") + ": " + BestScore;
+
+    public void TriggerGameOver(string reason = "OUT OF AIR")
     {
         if (isGameOver)
         {
@@ -93,8 +98,8 @@ public sealed class GameManager : MonoBehaviour
         GameAudioController.SetRunMusic(false);
         SnapshotRun();
         LastEndReason = reason;
-        LastEndTitle = "GAME OVER";
-        LastEndSummary = $"{reason}\nScore: {LastScore}\nBest: {BestScore}";
+        LastEndTitle = BalloonDogLanguage.Translate("GAME OVER");
+        LastEndSummary = BuildEndSummary();
         IsContinuePending = true;
         Time.timeScale = 0f;
         CameraShakeController.ShakeGlobal(0.32f, 0.18f);
@@ -133,7 +138,7 @@ public sealed class GameManager : MonoBehaviour
         if (continuePrompt != null) continuePrompt.Close();
         SaveBestScore(LastScore);
         SettleRunRewards();
-        LastEndSummary = $"{LastEndReason}\nScore: {LastScore}\nBest: {BestScore}";
+        LastEndSummary = BuildEndSummary();
         ShowEndPanel(LastEndTitle, LastEndSummary);
         Time.timeScale = 0f;
         GameEnded?.Invoke();
@@ -178,12 +183,19 @@ public sealed class GameManager : MonoBehaviour
         runStarted = true;
         GameAudioController.SetRunMusic(true);
         missionScore = FindAnyObjectByType<ScoreController>();
+        BeginScoredRun();
+    }
+
+    internal void BeginScoredRun()
+    {
+        if (!runStarted || scoringStarted || isGameOver || (missionScore != null && missionScore.InTutorial)) return;
+        scoringStarted = true;
         BalloonDogMissions.BeginRun();
     }
 
     private void Update()
     {
-        if (!runStarted || isGameOver || Time.deltaTime <= 0f) return;
+        if (!scoringStarted || isGameOver || Time.deltaTime <= 0f) return;
         elapsedRunSeconds += Time.deltaTime;
         int coins = missionScore != null ? BalloonDogEconomy.CalculateRunCoins(missionScore.DistanceTravelled) : 0;
         BalloonDogMissions.TickRun(Time.deltaTime, coins);
@@ -207,6 +219,7 @@ public sealed class GameManager : MonoBehaviour
     {
         if (rewardsSettled) return;
         rewardsSettled = true;
+        if (runStarted && !scoringStarted) return;
         if (runStarted && LastScore > 0 && elapsedRunSeconds > 0f)
             BalloonDogScores.Record(LastScore, LastDistance, elapsedRunSeconds);
         LastCoinsReward = BalloonDogEconomy.CalculateRunCoins(LastDistance);

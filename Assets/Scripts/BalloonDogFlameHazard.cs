@@ -86,7 +86,7 @@ public sealed class BalloonDogFlameHazard : MonoBehaviour
         GameAudioController.PlayHit();
         // Independent of solid-part contact consumption. Fire is always lethal,
         // and the nozzle/effect remains in the world after the hit.
-        air.EmptyAir("ALEVDE YANDIN");
+        air.EmptyAir("BURNED");
     }
 
     private void LateUpdate()

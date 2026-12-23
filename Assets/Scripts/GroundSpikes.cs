@@ -41,6 +41,6 @@ public sealed class GroundSpikes : MonoBehaviour
         airController.GetComponent<ComboController>()?.BreakCombo();
         airController.GetComponentInChildren<NearMissSensor>(true)?.RegisterHit(this);
         GameAudioController.PlayHit();
-        airController.EmptyAir("BALON DİKENLERE ÇARPTI");
+        airController.EmptyAir("HIT THE SPIKES");
     }
 }

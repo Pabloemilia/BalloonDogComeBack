@@ -31,7 +31,6 @@ public sealed class BalloonDogMenuShowcase : MonoBehaviour
     private bool dirty = true;
     private float nextRetry;
     private float frameAspect;
-    private string displayedEconomySkin;
     private GameObject displayedVisual;
 
     private void OnEnable()
@@ -96,8 +95,7 @@ public sealed class BalloonDogMenuShowcase : MonoBehaviour
         if (stage == null || picture == null) return;
         BindPlayer();
         GameObject visual = switcher != null ? switcher.ActiveSkinInstance : null;
-        string economySkin = BalloonDogEconomy.EquippedSkinId;
-        if (visual != displayedVisual || displayedEconomySkin != economySkin) dirty = true;
+        if (visual != displayedVisual) dirty = true;
         if (dirty && Time.realtimeSinceStartup >= nextRetry)
         {
             nextRetry = Time.realtimeSinceStartup + .15f;
@@ -105,7 +103,6 @@ public sealed class BalloonDogMenuShowcase : MonoBehaviour
             if (BuildEquippedDog(visual))
             {
                 displayedVisual = visual;
-                displayedEconomySkin = economySkin;
                 dirty = false;
             }
         }
@@ -378,12 +375,14 @@ public sealed class BalloonDogMenuShowcase : MonoBehaviour
         if (target != null && Mathf.Abs(aspect - frameAspect) < .015f) return;
         ReleaseTarget();
         frameAspect = aspect;
-        int width = 896;
+        bool budget = PerformanceBootstrap.UseBudgetGraphics;
+        int width = budget ? Mathf.Clamp(Screen.width, 320, 640) : 896;
         int height = Mathf.Max(128, Mathf.RoundToInt(width / aspect));
-        if (height > 1400) { height = 1400; width = Mathf.RoundToInt(height * aspect); }
+        int maxHeight = budget ? 960 : 1400;
+        if (height > maxHeight) { height = maxHeight; width = Mathf.RoundToInt(height * aspect); }
         target = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32)
         {
-            name = "EquippedSkinMenuPreview", antiAliasing = 4,
+            name = "EquippedSkinMenuPreview", antiAliasing = budget ? 1 : 4,
             filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp,
             hideFlags = HideFlags.HideAndDontSave
         };

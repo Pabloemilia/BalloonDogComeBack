@@ -5,6 +5,17 @@ public sealed class ScoreController : MonoBehaviour
 {
     [SerializeField, Min(1f)] private float pointsPerMeter = 10f;
 
+    internal bool InTutorial { get; private set; }
+
+    internal void SetTutorial(bool active)
+    {
+        InTutorial = active;
+        startingZ = transform.position.z;
+        originDistance = furthestDistance = 0;
+        bonusScore = 0;
+        lastReportedScore = -1;
+    }
+
     private float startingZ;
     private int bonusScore;
     private double originDistance;
@@ -13,6 +24,7 @@ public sealed class ScoreController : MonoBehaviour
     {
         get
         {
+            if (InTutorial) return 0d;
             // Recoil cannot remove score or award the same road metres twice.
             furthestDistance = System.Math.Max(furthestDistance, originDistance + transform.position.z - startingZ);
             return furthestDistance;
@@ -50,6 +62,7 @@ public sealed class ScoreController : MonoBehaviour
 
     public void AddBonus(int amount)
     {
+        if (InTutorial) return;
         bonusScore = (int)System.Math.Min(int.MaxValue, (long)bonusScore + Mathf.Max(0, amount));
         lastReportedScore = -1;
     }

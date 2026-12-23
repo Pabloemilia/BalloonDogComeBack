@@ -47,7 +47,7 @@ public sealed class BalloonDogMissionProgress
         "Survive {0} seconds in one run", "Survive {0} minutes in total",
         "Collect {0} air balloons", "Collect {0} air balloons in one run",
         "Own {0} different skins", "Open {0} cases", "Complete {0} daily missions",
-        "Complete all dailies on {0} days", "Finish {0} runs lasting 120 seconds"
+        "Complete all daily missions on {0} days", "Survive at least 120 seconds in {0} runs"
     };
 
     public static string DayKey(DateTime utc) => utc.ToUniversalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -203,6 +203,8 @@ public sealed class BalloonDogMissionProgress
     public string NormalTitle(int id, int scale)
     {
         int target = NormalTarget(id,scale);
+        if (id == 10 && target == 1)
+            return BalloonDogLanguage.Translate("Complete all daily missions in one day");
         if (id == 4) target /= 60;
         return BalloonDogLanguage.Format(NormalFormats[id], target.ToString("N0"));
     }

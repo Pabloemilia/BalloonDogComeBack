@@ -61,7 +61,7 @@ public sealed class BalloonDogEndlessContact : MonoBehaviour
             GameAudioController.PlayHit();
             if(lethalImpact)
             {
-                air.EmptyAir("BALON PATLADI");
+                air.EmptyAir("BALLOON POPPED");
                 return;
             }
             if(heavyImpact)

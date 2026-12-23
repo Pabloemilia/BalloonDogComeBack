@@ -93,7 +93,7 @@ public sealed class BalloonDogCollectionStudio : MonoBehaviour
         studioCamera.useOcclusionCulling = false;
         target = new RenderTexture(768, 672, 24, RenderTextureFormat.ARGB32)
         {
-            name = "CollectionSkinAtlas", antiAliasing = 2,
+            name = "CollectionSkinAtlas", antiAliasing = PerformanceBootstrap.UseBudgetGraphics ? 1 : 2,
             filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp,
             hideFlags = HideFlags.HideAndDontSave
         };

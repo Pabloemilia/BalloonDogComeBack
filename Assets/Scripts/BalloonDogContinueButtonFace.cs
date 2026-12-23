@@ -5,7 +5,7 @@ using UnityEngine.UI;
 public sealed class BalloonDogContinueButtonFace : MaskableGraphic, ICanvasRaycastFilter
 {
     private Texture2D artwork;
-    private float depth;
+    private float pressDepth;
     private const float SourceX = 252f;
     private const float SourceY = 580f;
     private const float SourceWidth = 1034f;
@@ -20,8 +20,8 @@ public sealed class BalloonDogContinueButtonFace : MaskableGraphic, ICanvasRayca
     }
     public void SetDepth(float value)
     {
-        if (Mathf.Approximately(value, depth)) return;
-        depth = value;
+        if (Mathf.Approximately(value, pressDepth)) return;
+        pressDepth = value;
         SetVerticesDirty();
     }
     protected override void OnPopulateMesh(VertexHelper vh)
@@ -29,7 +29,7 @@ public sealed class BalloonDogContinueButtonFace : MaskableGraphic, ICanvasRayca
         vh.Clear();
         if (artwork == null) return;
         Rect r = GetPixelAdjustedRect();
-        Color tint = Color.Lerp(Color.white, new Color(.77f, .82f, .77f, 1f), depth) * color;
+        Color tint = Color.Lerp(Color.white, new Color(.77f, .82f, .77f, 1f), pressDepth) * color;
         AddPoint(vh, r, SourceWidth * .5f, SourceHeight * .5f, tint);
         const int segments = 12;
         for (int corner = 0; corner < 4; corner++)
@@ -54,9 +54,9 @@ public sealed class BalloonDogContinueButtonFace : MaskableGraphic, ICanvasRayca
         Vector2 point = new Vector2(r.x + x / SourceWidth * r.width,
             r.y + (1f - y / SourceHeight) * r.height);
         Vector2 inset = point - r.center;
-        inset.x *= 1f - .027f * depth;
-        inset.y *= 1f - .06f * depth;
-        point = r.center + inset + Vector2.down * (3.5f * depth);
+        inset.x *= 1f - .027f * pressDepth;
+        inset.y *= 1f - .06f * pressDepth;
+        point = r.center + inset + Vector2.down * (3.5f * pressDepth);
         vh.AddVert(point, tint, new Vector2((SourceX + x) / 1536f,
             1f - (SourceY + y) / 1024f));
     }

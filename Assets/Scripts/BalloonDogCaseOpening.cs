@@ -142,7 +142,7 @@ public sealed class BalloonDogCaseOpening : MonoBehaviour
         TMP_Text heading = Label(rewardContent, "NEW SKIN!", new Vector2(0f, 685f), new Vector2(990f, 160f), 122f);
         heading.outlineColor = new Color(.12f, .12f, .45f, 1f);
         heading.outlineWidth = .18f;
-        Label(rewardContent, "LOOK WHO YOU UNLOCKED", new Vector2(0f, 560f), new Vector2(950f, 60f), 33f);
+        Label(rewardContent, "LOOK WHO YOU UNLOCKED!", new Vector2(0f, 560f), new Vector2(950f, 60f), 33f);
         RectTransform preview = CreateRect("EquippedSkinPreview", rewardContent, new Vector2(0f, 40f), new Vector2(980f, 960f));
         preview.gameObject.AddComponent<BalloonDogMenuShowcase>().CompactPreview = true;
         rewardName = Label(rewardContent, "", new Vector2(0f, -505f), new Vector2(980f, 125f), 90f);
@@ -419,7 +419,7 @@ public sealed class BalloonDogCaseOpening : MonoBehaviour
         label.fontSizeMax = fontSize;
         label.color = Color.white;
         label.alignment = TextAlignmentOptions.Center;
-        label.enableWordWrapping = false;
+        label.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
         label.raycastTarget = false;
         return label;
     }

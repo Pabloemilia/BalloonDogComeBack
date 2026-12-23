@@ -21,7 +21,9 @@ public static class BalloonDogSceneFlowTestUtility
     {
         Type flow = Type.GetType("BalloonDogSceneFlow, Assembly-CSharp", true);
         PropertyInfo busy = flow.GetProperty("IsBusy");
-        for (int frame = 0; frame < 1200 && (bool)busy.GetValue(null); frame++) yield return null;
+        // EditMode can poll a coroutine many times within a single rendered frame.
+        double limit = EditorApplication.timeSinceStartup + 65d;
+        while ((bool)busy.GetValue(null) && EditorApplication.timeSinceStartup < limit) yield return null;
         Assert.That((bool)busy.GetValue(null), Is.False, "Startup/transition must finish only after game and UI preparation.");
     }
 }
@@ -118,7 +120,8 @@ public sealed class BalloonDogSceneFlowTests
         yield return BalloonDogSceneFlowTestUtility.EnterOfflinePlay();
         bool sawArt = false;
         float lastProgress = 0f;
-        for (int frame = 0; frame < 1200 && Busy; frame++)
+        double limit = EditorApplication.timeSinceStartup + 65d;
+        while (Busy && EditorApplication.timeSinceStartup < limit)
         {
             Component flow = UnityEngine.Object.FindAnyObjectByType(Runtime("BalloonDogSceneFlow")) as Component;
             float progress = (float)flow.GetType().GetProperty("LoadingProgress").GetValue(flow);
@@ -213,7 +216,8 @@ public sealed class BalloonDogSceneFlowTests
         Assert.That(SceneManager.GetActiveScene(), Is.EqualTo(original));
         Call(manager.GetType(), manager, "ReturnToMainMenu"); // Repeated input is ignored.
         bool observedBlack = false;
-        for (int frame = 0; frame < 1200 && Busy; frame++)
+        double limit = EditorApplication.timeSinceStartup + 65d;
+        while (Busy && EditorApplication.timeSinceStartup < limit)
         {
             alpha = (float)flow.GetType().GetProperty("CoverAlpha").GetValue(flow);
             observedBlack |= alpha >= .999f;
@@ -249,7 +253,8 @@ public sealed class BalloonDogSceneFlowTests
         Call(manager.GetType(), manager, "RestartGame");
         Scene original = SceneManager.GetActiveScene();
         bool observedPreparedReplay = false;
-        for (int frame = 0; frame < 1200 && Busy; frame++)
+        double limit = EditorApplication.timeSinceStartup + 65d;
+        while (Busy && EditorApplication.timeSinceStartup < limit)
         {
             if (SceneManager.GetActiveScene() != original)
             {

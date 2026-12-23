@@ -1,6 +1,7 @@
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.SceneManagement;
 
 /// <summary>
 /// Replaces only the legacy SFX and VIBRATION rows with clean standalone
@@ -17,7 +18,7 @@ public sealed class BalloonDogSettingsToggleVisualFix : MonoBehaviour
 
     private sealed class FreshToggle
     {
-        public Button LegacyButton;
+        public string LastState;
         public TMP_Text LegacyState;
         public TMP_Text State;
         public Image Background;
@@ -40,18 +41,25 @@ public sealed class BalloonDogSettingsToggleVisualFix : MonoBehaviour
         runtime.AddComponent<BalloonDogSettingsToggleVisualFix>();
     }
 
+    private void Awake() => SceneManager.sceneLoaded += SceneLoaded;
+    private void OnDestroy() => SceneManager.sceneLoaded -= SceneLoaded;
+    private void Start() => BindLegacyRows();
+    private void SceneLoaded(Scene scene, LoadSceneMode mode) => BindLegacyRows();
+
+    private void BindLegacyRows()
+    {
+        // The modern settings page owns its controls and has no legacy rows.
+        sfxToggle = EnsureFreshToggle("SFX", sfxToggle);
+        vibrationToggle = EnsureFreshToggle("VIBRATION", vibrationToggle);
+        enabled = sfxToggle?.Background != null || vibrationToggle?.Background != null;
+        RefreshToggle(sfxToggle);
+        RefreshToggle(vibrationToggle);
+    }
+
     private void Update()
     {
-        // Gameplay has its own live HUD. Menu styling can wait until the run pauses or ends.
-        if (Time.unscaledTime < nextRefreshTime || GameManager.Instance != null && GameManager.Instance.IsRunning)
-        {
-            return;
-        }
-
+        if (Time.unscaledTime < nextRefreshTime) return;
         nextRefreshTime = Time.unscaledTime + 0.15f;
-        sfxToggle = EnsureFreshToggle("SFX", sfxToggle);
-        vibrationToggle =
-            EnsureFreshToggle("VIBRATION", vibrationToggle);
         RefreshToggle(sfxToggle);
         RefreshToggle(vibrationToggle);
     }
@@ -67,9 +75,10 @@ public sealed class BalloonDogSettingsToggleVisualFix : MonoBehaviour
 
         RectTransform legacyRow =
             FindSettingsRect(controlName + "Row");
+        if (legacyRow == null) return null;
         Button legacyButton =
             FindSettingsButton(controlName + "Toggle");
-        if (legacyRow == null || legacyButton == null)
+        if (legacyButton == null)
         {
             return existing;
         }
@@ -80,7 +89,6 @@ public sealed class BalloonDogSettingsToggleVisualFix : MonoBehaviour
         {
             return new FreshToggle
             {
-                LegacyButton = legacyButton,
                 LegacyState = legacyButton.GetComponentInChildren<TMP_Text>(true),
                 State = FindChildText(alreadyCreated, "State"),
                 Background = alreadyCreated.GetComponent<Image>()
@@ -140,7 +148,6 @@ public sealed class BalloonDogSettingsToggleVisualFix : MonoBehaviour
         legacyRow.gameObject.SetActive(false);
         return new FreshToggle
         {
-            LegacyButton = legacyButton,
             LegacyState = legacyState,
             State = state,
             Background = background
@@ -154,10 +161,10 @@ public sealed class BalloonDogSettingsToggleVisualFix : MonoBehaviour
             return;
         }
 
-        string stateText = toggle.LegacyState != null
-            ? toggle.LegacyState.text.Trim().ToUpperInvariant()
-            : "OFF";
-        bool enabled = stateText == "ON";
+        string stateText = toggle.LegacyState != null ? toggle.LegacyState.text : "OFF";
+        if (stateText == toggle.LastState) return;
+        toggle.LastState = stateText;
+        bool enabled = string.Equals(stateText.Trim(), "ON", System.StringComparison.OrdinalIgnoreCase);
         if (toggle.State != null)
         {
             toggle.State.text = enabled ? "ON" : "OFF";
@@ -199,7 +206,7 @@ public sealed class BalloonDogSettingsToggleVisualFix : MonoBehaviour
         text.fontSizeMin = 32f;
         text.fontSizeMax = fontSize;
         text.color = Color.white;
-        text.enableWordWrapping = false;
+        text.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
         text.overflowMode = TextOverflowModes.Overflow;
         text.raycastTarget = false;
         BalloonDogTitanFont.Apply(text);

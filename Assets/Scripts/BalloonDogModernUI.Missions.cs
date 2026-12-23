@@ -386,7 +386,13 @@ public sealed partial class BalloonDogModernUI
         missionsScroll.vertical = normalMissions;
         for (int i=0;i<count;i++) BuildMissionRow(i,state);
         Transform previousBonus = missionsWindow.Find("DailyBonus");
-        if (previousBonus != null) { previousBonus.gameObject.SetActive(false); DestroyMissionView(previousBonus.gameObject); }
+        if (previousBonus != null)
+        {
+            // Destroy is deferred. A second tab refresh this frame must find the new bonus.
+            previousBonus.gameObject.SetActive(false);
+            previousBonus.SetParent(null, false);
+            DestroyMissionView(previousBonus.gameObject);
+        }
         missionsFooter.gameObject.SetActive(normalMissions);
         if (!normalMissions) BuildDailyBonus(state);
         // Claims preserve a permanent list's scroll position; switching tabs starts at the first row.
@@ -414,7 +420,7 @@ public sealed partial class BalloonDogModernUI
             new Vector2(-127f,-20f),new Vector2(562f,36f),30f,new Color(.09f,.35f,.58f),FontStyles.Normal,TextAlignmentOptions.Left);
         TMP_Text label = CreateText(row,"Task",title,new Vector2(-127f,permanent ? -86f : -66f),
             new Vector2(562f,permanent ? 96f : 108f),44f,MissionInk,FontStyles.Normal,TextAlignmentOptions.Left);
-        label.enableWordWrapping = true;
+        label.textWrappingMode = TMPro.TextWrappingModes.Normal;
         label.enableAutoSizing = true;
         label.fontSizeMin = 29f;
         label.fontSizeMax = 47f;

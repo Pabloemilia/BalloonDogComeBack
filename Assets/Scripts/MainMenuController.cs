@@ -33,7 +33,6 @@ public sealed class MainMenuController : MonoBehaviour
 
     private static Sprite cachedCircleSprite;
     private static Sprite cachedRoundedSprite;
-    private static Sprite cachedShrinkIconSprite;
 
     private void Awake()
     {
@@ -554,7 +553,7 @@ public sealed class MainMenuController : MonoBehaviour
             title.enableAutoSizing = true;
             title.fontSizeMin = 46f;
             title.fontSizeMax = 76f;
-            title.enableWordWrapping = false;
+            title.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             title.overflowMode = TextOverflowModes.Ellipsis;
             title.alignment = TextAlignmentOptions.Center;
             title.color = Color.white;
@@ -570,7 +569,7 @@ public sealed class MainMenuController : MonoBehaviour
             bestScore.enableAutoSizing = true;
             bestScore.fontSizeMin = 22f;
             bestScore.fontSizeMax = 34f;
-            bestScore.enableWordWrapping = false;
+            bestScore.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             bestScore.alignment = TextAlignmentOptions.Center;
             bestScore.color = new Color(1f, 0.78f, 0.18f, 1f);
 
@@ -590,7 +589,7 @@ public sealed class MainMenuController : MonoBehaviour
             subtitle.enableAutoSizing = true;
             subtitle.fontSizeMin = 20f;
             subtitle.fontSizeMax = 31f;
-            subtitle.enableWordWrapping = false;
+            subtitle.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             subtitle.overflowMode = TextOverflowModes.Ellipsis;
             subtitle.alignment = TextAlignmentOptions.Center;
             subtitle.color = new Color(0.86f, 0.95f, 1f, 1f);
@@ -616,7 +615,7 @@ public sealed class MainMenuController : MonoBehaviour
             footer.enableAutoSizing = true;
             footer.fontSizeMin = 14f;
             footer.fontSizeMax = 20f;
-            footer.enableWordWrapping = false;
+            footer.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             footer.alignment = TextAlignmentOptions.Center;
             footer.color = new Color(0.55f, 0.78f, 0.92f, 1f);
 
@@ -821,62 +820,17 @@ public sealed class MainMenuController : MonoBehaviour
 
     internal static void ApplyShrinkArtwork(Image background)
     {
-        Sprite localized = BalloonDogLanguage.Instance.LoadArtwork("Tap");
-        background.sprite = localized ?? GetShrinkIconSprite();
-        Transform caption = background.transform.Find("RussianTap");
-        bool russian = localized != null && BalloonDogLanguage.Instance.CurrentCode == "ru";
-        if (russian && caption == null)
-        {
-            var label = new GameObject("RussianTap", typeof(RectTransform), typeof(TextMeshProUGUI))
-                .GetComponent<TextMeshProUGUI>();
-            caption = label.transform;
-            caption.SetParent(background.transform, false);
-            RectTransform rect = label.rectTransform;
-            rect.anchorMin = new Vector2(.40f, .22f);
-            rect.anchorMax = new Vector2(.94f, .78f);
-            rect.offsetMin = rect.offsetMax = Vector2.zero;
-            BalloonDogTitanFont.Apply(label);
-            label.raycastTarget = false;
-            label.alignment = TextAlignmentOptions.Center;
-            label.enableAutoSizing = true;
-            label.fontSizeMin = 5;
-            label.fontSizeMax = 128;
-            label.textWrappingMode = TextWrappingModes.NoWrap;
-            label.outlineColor = new Color32(9, 37, 106, 255);
-            label.outlineWidth = .28f;
-            label.text = "НАЖМИ";
-        }
-        if (caption != null) caption.gameObject.SetActive(russian);
-        Outline contour = background.GetComponent<Outline>() ?? background.gameObject.AddComponent<Outline>();
-        contour.effectColor = Color.black;
-        contour.effectDistance = new Vector2(3f, -3f);
-        contour.useGraphicAlpha = true;
-        contour.enabled = localized == null;
-    }
+        const string path = "LocalizedUI/Shrink-";
+        Sprite sprite = Resources.Load<Sprite>(path + BalloonDogLanguage.Instance.CurrentCode)
+            ?? Resources.Load<Sprite>(path + "en");
+        if (sprite == null) return;
 
-    private static Sprite GetShrinkIconSprite()
-    {
-        if (cachedShrinkIconSprite != null)
-        {
-            return cachedShrinkIconSprite;
-        }
-
-        Texture2D texture =
-            Resources.Load<Texture2D>("shrink_transform_icon");
-
-        if (texture == null)
-        {
-            return null;
-        }
-
-        cachedShrinkIconSprite = Sprite.Create(
-            texture,
-            new Rect(14f, 95f, 1748f, 751f),
-            new Vector2(0.5f, 0.5f),
-            100f);
-        cachedShrinkIconSprite.name = "Shrink CLICK Artwork";
-
-        return cachedShrinkIconSprite;
+        // All sprites include the outline and share the same vertical padding.
+        const float height = 180f;
+        background.sprite = sprite;
+        background.preserveAspect = true;
+        background.rectTransform.sizeDelta = new Vector2(
+            Mathf.Round(height * sprite.rect.width / sprite.rect.height), height);
     }
 
     private static void StylePanel(
@@ -942,7 +896,7 @@ public sealed class MainMenuController : MonoBehaviour
             label.enableAutoSizing = true;
             label.fontSizeMin = Mathf.Max(20f, fontSize * 0.58f);
             label.fontSizeMax = fontSize;
-            label.enableWordWrapping = false;
+            label.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             label.overflowMode = TextOverflowModes.Ellipsis;
             label.margin = new Vector4(20f, 8f, 20f, 8f);
             label.color = Color.white;

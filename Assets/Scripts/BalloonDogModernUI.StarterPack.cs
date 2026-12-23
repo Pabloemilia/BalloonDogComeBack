@@ -284,7 +284,7 @@ public sealed partial class BalloonDogModernUI
         missionsWindow.Find("Heading").GetComponent<TMP_Text>().text =
             Lb("STARTER PACK", "BAŞLANGIÇ PAKETİ", "PACK INICIAL", "STARTERPAKET", "СТАРТОВЫЙ НАБОР");
         starterStatus.text = Lb("Coming soon", "Yakında satışta", "Próximamente", "Demnächst erhältlich", "Скоро в продаже");
-        starterPrompt.text = Lb("Choose 1 Legendary skin", "1 Efsanevi kostüm seç",
+        starterPrompt.text = Lb("Choose 1 legendary skin", "1 efsanevi kostüm seç",
             "Elige 1 aspecto legendario", "Wähle 1 legendären Skin", "Выбери 1 легендарный скин");
         starterSkins = Array.FindAll(BalloonDogEconomy.CollectionSkins,
             skin => skin.Rarity == BalloonDogSkinRarity.Legendary);
@@ -300,7 +300,7 @@ public sealed partial class BalloonDogModernUI
         starterIndex = (starterIndex + direction + starterSkins.Length) % starterSkins.Length;
         var skin = starterSkins[starterIndex];
         starterStudio.SetProfile(0, skin.Id);
-        starterSkinName.text = skin.DisplayName + (BalloonDogEconomy.IsOwned(skin.Id)
+        starterSkinName.text = BalloonDogLanguage.Translate(skin.DisplayName) + (BalloonDogEconomy.IsOwned(skin.Id)
             ? Lb(" (Owned)", " (Sende var)", " (En propiedad)", " (Im Besitz)", " (Есть)") : "");
     }
 }

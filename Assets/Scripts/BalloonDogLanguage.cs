@@ -21,11 +21,108 @@ internal sealed class BalloonDogLanguage : ITextPreprocessor
 
     private BalloonDogLanguage()
     {
-        Current = Mathf.Max(0, System.Array.IndexOf(Codes, PlayerPrefs.GetString(Key, "en")));
+        string saved = PlayerPrefs.GetString(Key, string.Empty);
+        Current = ResolveLanguage(saved, ReadDeviceLanguages, ReadRegion);
+#if !UNITY_EDITOR && (UNITY_ANDROID || UNITY_IOS)
+        // Remember the initial choice even when the first launch is offline.
+        if (saved != CurrentCode) Select(Current);
+#endif
+    }
+
+    private static int ResolveLanguage(string saved, System.Func<string> readLanguages, System.Func<string> readRegion)
+    {
+        int selected = System.Array.IndexOf(Codes, saved);
+        if (selected >= 0) return selected;
+
+        bool first = true, skipTurkish = false;
+        bool? allowedRegion = null;
+        foreach (string tag in (readLanguages() ?? string.Empty).Split(','))
+        {
+            string code = tag.Trim().Split('-', '_')[0].ToLowerInvariant();
+            if (code.Length == 0) continue;
+            if (first) skipTurkish = code == "bg";
+            first = false;
+            if (code == "tr")
+            {
+                if (skipTurkish) continue;
+                // Only inspect the region when Turkish is actually a candidate.
+                // CY covers the island. This branch already requires a Turkish preference.
+                allowedRegion ??= (readRegion() ?? string.Empty).ToUpperInvariant() is "TR" or "AZ" or "CY";
+                if (!allowedRegion.Value) continue;
+            }
+            int index = System.Array.IndexOf(Codes, code);
+            if (index >= 0) return index;
+        }
+        return 0;
+    }
+
+#if UNITY_IOS && !UNITY_EDITOR
+    [System.Runtime.InteropServices.DllImport("__Internal")]
+    private static extern string BalloonDogPreferredLanguages();
+#endif
+
+
+#if UNITY_IOS && !UNITY_EDITOR
+    [System.Runtime.InteropServices.DllImport("__Internal")]
+    private static extern string BalloonDogRegionCode();
+#endif
+
+    private static string ReadRegion()
+    {
+#if UNITY_ANDROID && !UNITY_EDITOR
+        try
+        {
+            using var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+            using var activity = player.GetStatic<AndroidJavaObject>("currentActivity");
+            using var phone = activity?.Call<AndroidJavaObject>("getSystemService", "phone");
+            string network = phone?.Call<string>("getNetworkCountryIso");
+            if (!string.IsNullOrEmpty(network)) return network;
+        }
+        catch (AndroidJavaException) { /* Wi-Fi tablets may lack telephony. */ }
+        try
+        {
+            using var resources = new AndroidJavaClass("android.content.res.Resources");
+            using var system = resources.CallStatic<AndroidJavaObject>("getSystem");
+            using var config = system.Call<AndroidJavaObject>("getConfiguration");
+            using var locales = config.Call<AndroidJavaObject>("getLocales");
+            using var primary = locales.Call<AndroidJavaObject>("get", 0);
+            return primary?.Call<string>("getCountry");
+        }
+        catch (AndroidJavaException) { return string.Empty; }
+#elif UNITY_IOS && !UNITY_EDITOR
+        return BalloonDogRegionCode();
+#else
+        return System.Globalization.RegionInfo.CurrentRegion.TwoLetterISORegionName;
+#endif
+    }
+
+    private static string ReadDeviceLanguages()
+    {
+#if UNITY_ANDROID && !UNITY_EDITOR
+        try
+        {
+            // System resources preserve the phone order independently of app translations.
+            using var resourcesClass = new AndroidJavaClass("android.content.res.Resources");
+            using var system = resourcesClass.CallStatic<AndroidJavaObject>("getSystem");
+            using var configuration = system.Call<AndroidJavaObject>("getConfiguration");
+            using var locales = configuration.Call<AndroidJavaObject>("getLocales");
+            return locales.Call<string>("toLanguageTags");
+        }
+        catch (AndroidJavaException e)
+        {
+            Debug.LogWarning("Language preferences unavailable: " + e.Message);
+        }
+#elif UNITY_IOS && !UNITY_EDITOR
+        return BalloonDogPreferredLanguages();
+#endif
+#if !UNITY_IOS || UNITY_EDITOR
+        return string.Empty;
+#endif
     }
 
     public void Select(int index)
     {
+        if ((uint)index >= Codes.Length) return;
         Current = index;
         PlayerPrefs.SetString(Key, Codes[index]);
         PlayerPrefs.Save();
@@ -34,36 +131,38 @@ internal sealed class BalloonDogLanguage : ITextPreprocessor
     // Columns follow Codes. Keep the original text for game logic and layout refreshes.
     private static readonly Dictionary<string, string[]> Labels = new Dictionary<string, string[]>
     {
-        ["LANGUAGE"] = new[] { "LANGUAGE", "DIL", "IDIOMA", "SPRACHE", "ЯЗЫК" },
+        ["LANGUAGE"] = new[] { "LANGUAGE", "DİL", "IDIOMA", "SPRACHE", "ЯЗЫК" },
         ["SETTINGS"] = new[] { "SETTINGS", "AYARLAR", "AJUSTES", "EINSTELLUNGEN", "НАСТРОЙКИ" },
-        ["MUSIC"] = new[] { "MUSIC", "MÜZIK", "MÚSICA", "MUSIK", "МУЗЫКА" },
-        ["SFX"] = new[] { "SFX", "SES EFEKTLERI", "EFECTOS", "SOUNDEFFEKTE", "ЗВУКИ" },
-        ["VIBRATION"] = new[] { "VIBRATION", "TITREŞIM", "VIBRACIÓN", "VIBRATION", "ВИБРАЦИЯ" },
+        ["MUSIC"] = new[] { "MUSIC", "MÜZİK", "MÚSICA", "MUSIK", "МУЗЫКА" },
+        ["SFX"] = new[] { "SFX", "EFEKT", "EFECTOS", "EFFEKTE", "ЗВУКИ" },
+        ["VIBRATION"] = new[] { "VIBRATION", "TİTREŞİM", "VIBRACIÓN", "VIBRATION", "ВИБРАЦИЯ" },
         ["ON"] = new[] { "ON", "AÇIK", "SÍ", "AN", "ВКЛ" },
         ["OFF"] = new[] { "OFF", "KAPALI", "NO", "AUS", "ВЫКЛ" },
-        ["SAVE DATA"] = new[] { "SAVE DATA", "KAYIT VERISI", "DATOS", "SPIELSTAND", "СОХРАНЕНИЕ" },
-        ["LOCAL DEVICE"] = new[] { "LOCAL DEVICE", "BU CIHAZ", "ESTE EQUIPO", "DIESES GERÄT", "НА УСТРОЙСТВЕ" },
-        ["PRIVACY NOTICE"] = new[] { "PRIVACY NOTICE", "GIZLILIK BILDIRIMI", "AVISO DE PRIVACIDAD", "DATENSCHUTZ", "КОНФИДЕНЦИАЛЬНОСТЬ" },
+        ["SAVE DATA"] = new[] { "SAVE DATA", "KAYIT VERİSİ", "DATOS GUARDADOS", "SPIELSTAND", "СОХРАНЕНИЕ" },
+        ["DEVICE + CLOUD"] = new[] { "DEVICE + CLOUD", "CİHAZ + BULUT", "DISPOSITIVO + NUBE", "GERÄT + CLOUD", "УСТРОЙСТВО + ОБЛАКО" },
+        ["NO CONNECTION"] = new[] { "NO CONNECTION\nCheck your internet connection. Retrying automatically…", "BAĞLANTI YOK\nİnternet bağlantını kontrol et. Yeniden deneniyor…", "SIN CONEXIÓN\nComprueba tu conexión a internet. Reintentando…", "KEINE VERBINDUNG\nPrüfe deine Internetverbindung. Neuer Versuch läuft…", "НЕТ СОЕДИНЕНИЯ\nПроверь подключение к интернету. Повторная попытка…" },
+        ["RECONNECTING"] = new[] { "Connecting to the server… Check your internet connection.", "Sunucuya bağlanılıyor… İnternet bağlantını kontrol et.", "Conectando con el servidor… Comprueba tu conexión a internet.", "Verbindung zum Server wird hergestellt… Prüfe deine Internetverbindung.", "Подключение к серверу… Проверь подключение к интернету." },
+        ["PRIVACY NOTICE"] = new[] { "PRIVACY NOTICE", "GİZLİLİK BİLDİRİMİ", "AVISO DE PRIVACIDAD", "DATENSCHUTZ", "КОНФИДЕНЦИАЛЬНОСТЬ" },
         ["DONE"] = new[] { "DONE", "TAMAM", "LISTO", "FERTIG", "ГОТОВО" },
-        ["BACK"] = new[] { "BACK", "GERI", "VOLVER", "ZURÜCK", "НАЗАД" },
+        ["BACK"] = new[] { "BACK", "GERİ", "VOLVER", "ZURÜCK", "НАЗАД" },
         ["PAUSED"] = new[] { "PAUSED", "DURAKLATILDI", "PAUSA", "PAUSE", "ПАУЗА" },
         ["RESUME"] = new[] { "RESUME", "DEVAM ET", "REANUDAR", "WEITER", "ПРОДОЛЖИТЬ" },
-        ["RESTART"] = new[] { "RESTART", "YENIDEN BAŞLA", "REINICIAR", "NEUSTART", "ЗАНОВО" },
+        ["RESTART"] = new[] { "RESTART", "YENİDEN BAŞLA", "REINICIAR", "NEUSTART", "ЗАНОВО" },
         ["MAIN MENU"] = new[] { "MAIN MENU", "ANA MENÜ", "MENÚ PRINCIPAL", "HAUPTMENÜ", "ГЛАВНОЕ МЕНЮ" },
         ["SCORE"] = new[] { "SCORE", "PUAN", "PUNTOS", "PUNKTE", "СЧЁТ" },
         ["BEST"] = new[] { "BEST", "REKOR", "RÉCORD", "REKORD", "РЕКОРД" },
         ["TOKENS"] = new[] { "TOKENS", "ALTIN", "FICHAS", "MARKEN", "ЖЕТОНЫ" },
         ["PLAY"] = new[] { "PLAY", "OYNA", "JUGAR", "SPIELEN", "ИГРАТЬ" },
         ["PLAY AGAIN"] = new[] { "PLAY AGAIN", "TEKRAR OYNA", "OTRA VEZ", "NOCH MAL", "ЕЩЁ РАЗ" },
-        ["GAME OVER"] = new[] { "GAME OVER", "OYUN BITTI", "FIN DEL JUEGO", "SPIELENDE", "ИГРА ОКОНЧЕНА" },
+        ["GAME OVER"] = new[] { "GAME OVER", "OYUN BİTTİ", "FIN DE PARTIDA", "SPIEL VORBEI", "КОНЕЦ ИГРЫ" },
         ["CONTINUE"] = new[] { "CONTINUE", "DEVAM", "CONTINUAR", "WEITER", "ПРОДОЛЖИТЬ" },
-        ["NO THANKS"] = new[] { "NO THANKS", "HAYIR, SAĞ OL", "NO, GRACIAS", "NEIN DANKE", "НЕТ, СПАСИБО" },
-        ["PRIVACY"] = new[] { "PRIVACY", "GIZLILIK", "PRIVACIDAD", "DATENSCHUTZ", "ПРИВАТНОСТЬ" },
+        ["NO, THANKS"] = new[] { "NO, THANKS", "HAYIR, SAĞ OL", "NO, GRACIAS", "NEIN, DANKE", "НЕТ, СПАСИБО" },
+        ["PRIVACY"] = new[] { "PRIVACY", "GİZLİLİK", "PRIVACIDAD", "DATENSCHUTZ", "ПРИВАТНОСТЬ" },
         ["GOT IT"] = new[] { "GOT IT", "ANLADIM", "ENTENDIDO", "VERSTANDEN", "ПОНЯТНО" },
         ["MISSIONS"] = new[] { "MISSIONS", "GÖREVLER", "MISIONES", "MISSIONEN", "ЗАДАНИЯ" },
         ["DAILY"] = new[] { "DAILY", "GÜNLÜK", "DIARIAS", "TÄGLICH", "НА ДЕНЬ" },
-        ["COLLECTION"] = new[] { "COLLECTION", "KOLEKSIYON", "COLECCIÓN", "SAMMLUNG", "КОЛЛЕКЦИЯ" },
-        ["YOUR COLLECTION"] = new[] { "YOUR COLLECTION", "KOLEKSIYONUN", "TU COLECCIÓN", "DEINE SAMMLUNG", "ТВОЯ КОЛЛЕКЦИЯ" },
+        ["COLLECTION"] = new[] { "COLLECTION", "KOLEKSİYON", "COLECCIÓN", "SAMMLUNG", "КОЛЛЕКЦИЯ" },
+        ["YOUR COLLECTION"] = new[] { "YOUR COLLECTION", "KOLEKSİYONUN", "TU COLECCIÓN", "DEINE SAMMLUNG", "ТВОЯ КОЛЛЕКЦИЯ" },
         ["MARKET"] = new[] { "MARKET", "MARKET", "TIENDA", "SHOP", "МАГАЗИН" },
         ["HOME"] = new[] { "HOME", "ANA MENÜ", "INICIO", "START", "МЕНЮ" },
         ["SKINS"] = new[] { "SKINS", "KOSTÜMLER", "ASPECTOS", "SKINS", "СКИНЫ" },
@@ -71,124 +170,131 @@ internal sealed class BalloonDogLanguage : ITextPreprocessor
         ["COINS"] = new[] { "COINS", "ALTIN", "MONEDAS", "MÜNZEN", "МОНЕТЫ" },
         ["GEMS"] = new[] { "GEMS", "ELMAS", "GEMAS", "JUWELEN", "КРИСТАЛЛЫ" },
         ["NO ADS"] = new[] { "NO ADS", "REKLAMSIZ", "SIN ANUNCIOS", "WERBEFREI", "БЕЗ РЕКЛАМЫ" },
-        ["WATCH AD"] = new[] { "WATCH AD", "REKLAM IZLE", "VER ANUNCIO", "WERBUNG ANSEHEN", "СМОТРЕТЬ РЕКЛАМУ" },
+        ["WATCH AD"] = new[] { "WATCH AD", "REKLAM İZLE", "VER ANUNCIO", "WERBUNG ANSEHEN", "СМОТРЕТЬ РЕКЛАМУ" },
         ["EQUIP"] = new[] { "EQUIP", "KULLAN", "EQUIPAR", "ANLEGEN", "ВЫБРАТЬ" },
-        ["EQUIPPED"] = new[] { "EQUIPPED", "SEÇILI", "EQUIPADO", "ANGELEGT", "ВЫБРАН" },
+        ["EQUIPPED"] = new[] { "EQUIPPED", "SEÇİLİ", "EQUIPADO", "ANGELEGT", "ВЫБРАН" },
         ["OWNED"] = new[] { "OWNED", "SENDE", "EN PROPIEDAD", "IM BESITZ", "ЕСТЬ" },
-        ["LOCKED"] = new[] { "LOCKED", "KILITLI", "BLOQUEADO", "GESPERRT", "ЗАКРЫТО" },
+        ["LOCKED"] = new[] { "LOCKED", "KİLİTLİ", "BLOQUEADO", "GESPERRT", "ЗАБЛОКИРОВАН" },
         ["AIR"] = new[] { "AIR", "HAVA", "AIRE", "LUFT", "ВОЗДУХ" },
-        ["CURRENT LOOK"] = new[] { "CURRENT LOOK", "AKTIF KOSTÜM", "ASPECTO ACTUAL", "AKTUELLER LOOK", "ТВОЙ ОБРАЗ" },
+        ["CURRENT LOOK"] = new[] { "CURRENT LOOK", "AKTİF KOSTÜM", "ASPECTO ACTUAL", "AKTUELLER LOOK", "ТВОЙ ОБРАЗ" },
         ["COMMON"] = new[] { "COMMON", "YAYGIN", "COMÚN", "GEWÖHNLICH", "ОБЫЧНЫЙ" },
         ["UNCOMMON"] = new[] { "UNCOMMON", "SIRA DIŞI", "POCO COMÚN", "UNGEWÖHNLICH", "НЕОБЫЧНЫЙ" },
-        ["RARE"] = new[] { "RARE", "NADIR", "RARO", "SELTEN", "РЕДКИЙ" },
+        ["RARE"] = new[] { "RARE", "NADİR", "RARO", "SELTEN", "РЕДКИЙ" },
         ["EPIC"] = new[] { "EPIC", "DESTANSI", "ÉPICO", "EPISCH", "ЭПИЧЕСКИЙ" },
-        ["LEGENDARY"] = new[] { "LEGENDARY", "EFSANEVI", "LEGENDARIO", "LEGENDÄR", "ЛЕГЕНДАРНЫЙ" },
-        ["CLASSIC"] = new[] { "CLASSIC", "KLASIK", "CLÁSICO", "KLASSIK", "КЛАССИКА" },
+        ["LEGENDARY"] = new[] { "LEGENDARY", "EFSANEVİ", "LEGENDARIO", "LEGENDÄR", "ЛЕГЕНДАРНЫЙ" },
+        ["CLASSIC"] = new[] { "CLASSIC", "KLASİK", "CLÁSICO", "KLASSIK", "КЛАССИКА" },
         ["CARAMEL"] = new[] { "CARAMEL", "KARAMEL", "CARAMELO", "KARAMELL", "КАРАМЕЛЬ" },
         ["RAINBOW"] = new[] { "RAINBOW", "GÖKKUŞAĞI", "ARCOÍRIS", "REGENBOGEN", "РАДУГА" },
         ["WATERMELON"] = new[] { "WATERMELON", "KARPUZ", "SANDÍA", "WASSERMELONE", "АРБУЗ" },
         ["BAKER"] = new[] { "BAKER", "FIRINCI", "PANADERO", "BÄCKER", "ПЕКАРЬ" },
-        ["FROST TRIM"] = new[] { "FROST TRIM", "BUZ DESENI", "BORDE HELADO", "EISRAND", "ИНЕЙ" },
-        ["OCEAN PEARL"] = new[] { "OCEAN PEARL", "OKYANUS INCISI", "PERLA MARINA", "MEERESPERLE", "ЖЕМЧУЖИНА ОКЕАНА" },
-        ["SAILOR"] = new[] { "SAILOR", "DENIZCI", "MARINERO", "MATROSE", "МАТРОС" },
-        ["CONSTRUCTION WORKER"] = new[] { "CONSTRUCTION WORKER", "INŞAAT IŞÇISI", "ALBAÑIL", "BAUARBEITER", "СТРОИТЕЛЬ" },
+        ["FROST TRIM"] = new[] { "FROST TRIM", "BUZ DESENİ", "BORDE HELADO", "EISRAND", "ИНЕЙ" },
+        ["OCEAN PEARL"] = new[] { "OCEAN PEARL", "OKYANUS İNCİSİ", "PERLA MARINA", "MEERESPERLE", "ЖЕМЧУЖИНА ОКЕАНА" },
+        ["SAILOR"] = new[] { "SAILOR", "DENİZCİ", "MARINERO", "MATROSE", "МАТРОС" },
+        ["CONSTRUCTION WORKER"] = new[] { "CONSTRUCTION WORKER", "İNŞAAT İŞÇİSİ", "ALBAÑIL", "BAUARBEITER", "СТРОИТЕЛЬ" },
         ["GARDENER"] = new[] { "GARDENER", "BAHÇIVAN", "JARDINERO", "GÄRTNER", "САДОВНИК" },
-        ["EMBER STRIPE"] = new[] { "EMBER STRIPE", "KOR ÇIZGISI", "RAYA DE BRASA", "GLUTSTREIFEN", "ОГНЕННАЯ ПОЛОСА" },
-        ["FIREFIGHTER"] = new[] { "FIREFIGHTER", "ITFAIYECI", "BOMBERO", "FEUERWEHRMANN", "ПОЖАРНЫЙ" },
-        ["SAKURA BLOOM DOG"] = new[] { "SAKURA BLOOM DOG", "SAKURA KÖPEĞI", "PERRO SAKURA", "SAKURA-HUND", "ЦВЕТУЩАЯ САКУРА" },
+        ["EMBER STRIPE"] = new[] { "EMBER STRIPE", "KOR ÇİZGİSİ", "RAYA DE BRASA", "GLUTSTREIFEN", "ОГНЕННАЯ ПОЛОСА" },
+        ["FIREFIGHTER"] = new[] { "FIREFIGHTER", "İTFAİYECİ", "BOMBERO", "FEUERWEHRMANN", "ПОЖАРНЫЙ" },
+        ["SAKURA BLOOM DOG"] = new[] { "SAKURA BLOOM DOG", "SAKURA KÖPEĞİ", "PERRO SAKURA", "SAKURA-HUND", "ПЁС САКУРА" },
         ["MIDNIGHT STARS"] = new[] { "MIDNIGHT STARS", "GECE YILDIZLARI", "ESTRELLAS NOCTURNAS", "NACHTSTERNE", "ПОЛНОЧНЫЕ ЗВЁЗДЫ" },
         ["POSTAL CARRIER"] = new[] { "POSTAL CARRIER", "POSTACI", "CARTERO", "POSTBOTE", "ПОЧТАЛЬОН" },
         ["RAINY DAY"] = new[] { "RAINY DAY", "YAĞMURLU GÜN", "DÍA DE LLUVIA", "REGENTAG", "ДОЖДЛИВЫЙ ДЕНЬ" },
         ["CLOWN"] = new[] { "CLOWN", "PALYAÇO", "PAYASO", "CLOWN", "КЛОУН" },
-        ["DINO"] = new[] { "DINO", "DINOZOR", "DINO", "DINO", "ДИНО" },
+        ["DINO"] = new[] { "DINO", "DİNOZOR", "DINO", "DINO", "ДИНО" },
         ["HONEY"] = new[] { "HONEY", "BAL", "MIEL", "HONIG", "МЁД" },
         ["PIRATE"] = new[] { "PIRATE", "KORSAN", "PIRATA", "PIRAT", "ПИРАТ" },
-        ["SMALL EMERALD"] = new[] { "SMALL EMERALD", "MINIK ZÜMRÜT", "ESMERALDA MINI", "KLEINER SMARAGD", "МАЛЫЙ ИЗУМРУД" },
-        ["SMALL STORM"] = new[] { "SMALL STORM", "MINIK FIRTINA", "MINITORMENTA", "KLEINER STURM", "МАЛЫЙ ШТОРМ" },
-        ["WORKER"] = new[] { "WORKER", "IŞÇI", "OBRERO", "ARBEITER", "РАБОЧИЙ" },
-        ["PEARL DOG"] = new[] { "PEARL DOG", "INCI KÖPEĞI", "PERRO PERLA", "PERLENHUND", "ЖЕМЧУЖНЫЙ ПЁС" },
-        ["CYBER"] = new[] { "CYBER", "SIBER", "CÍBER", "CYBER", "КИБЕРПЁС" },
+        ["SMALL EMERALD"] = new[] { "SMALL EMERALD", "MİNİK ZÜMRÜT", "ESMERALDA MINI", "KLEINER SMARAGD", "МАЛЫЙ ИЗУМРУД" },
+        ["SMALL STORM"] = new[] { "SMALL STORM", "MİNİK FIRTINA", "MINITORMENTA", "KLEINER STURM", "МАЛЫЙ ШТОРМ" },
+        ["WORKER"] = new[] { "WORKER", "İŞÇİ", "OBRERO", "ARBEITER", "РАБОЧИЙ" },
+        ["PEARL DOG"] = new[] { "PEARL DOG", "İNCİ KÖPEĞİ", "PERRO PERLA", "PERLENHUND", "ЖЕМЧУЖНЫЙ ПЁС" },
+        ["CYBER"] = new[] { "CYBER", "SİBER", "CÍBER", "CYBER", "КИБЕРПЁС" },
         ["DEVIL"] = new[] { "DEVIL", "ŞEYTAN", "DIABLO", "TEUFEL", "ЧЕРТЁНОК" },
-        ["OBSIDIAN PHOENIX"] = new[] { "OBSIDIAN PHOENIX", "OBSIDYEN ANKA", "FÉNIX DE OBSIDIANA", "OBSIDIANPHÖNIX", "ОБСИДИАНОВЫЙ ФЕНИКС" },
-        ["EMERALD DOG"] = new[] { "EMERALD DOG", "ZÜMRÜT KÖPEĞI", "PERRO ESMERALDA", "SMARAGDHUND", "ИЗУМРУДНЫЙ ПЁС" },
-        ["STORM DOG"] = new[] { "STORM DOG", "FIRTINA KÖPEĞI", "PERRO TORMENTA", "STURMHUND", "ПЁС БУРИ" },
-        ["CELESTIAL DOG"] = new[] { "CELESTIAL DOG", "GÖK KÖPEĞI", "PERRO CELESTIAL", "HIMMELSHUND", "НЕБЕСНЫЙ ПЁС" },
+        ["OBSIDIAN PHOENIX"] = new[] { "OBSIDIAN PHOENIX", "OBSİDYEN ANKA", "FÉNIX DE OBSIDIANA", "OBSIDIANPHÖNIX", "ОБСИДИАНОВЫЙ ФЕНИКС" },
+        ["EMERALD DOG"] = new[] { "EMERALD DOG", "ZÜMRÜT KÖPEĞİ", "PERRO ESMERALDA", "SMARAGDHUND", "ИЗУМРУДНЫЙ ПЁС" },
+        ["STORM DOG"] = new[] { "STORM DOG", "FIRTINA KÖPEĞİ", "PERRO TORMENTA", "STURMHUND", "ПЁС БУРИ" },
+        ["CELESTIAL DOG"] = new[] { "CELESTIAL DOG", "GÖK KÖPEĞİ", "PERRO CELESTIAL", "HIMMELSHUND", "НЕБЕСНЫЙ ПЁС" },
         ["CANDY"] = new[] { "CANDY", "ŞEKER", "DULCE", "BONBON", "КОНФЕТА" },
-        ["ICE CRYSTAL"] = new[] { "ICE CRYSTAL", "BUZ KRISTALI", "CRISTAL DE HIELO", "EISKRISTALL", "ЛЕДЯНОЙ КРИСТАЛЛ" },
+        ["ICE CRYSTAL"] = new[] { "ICE CRYSTAL", "BUZ KRİSTALİ", "CRISTAL DE HIELO", "EISKRISTALL", "ЛЕДЯНОЙ КРИСТАЛЛ" },
         ["CLAIM"] = new[] { "CLAIM", "AL", "COBRAR", "ABHOLEN", "ЗАБРАТЬ" },
         ["CLAIMED"] = new[] { "CLAIMED", "ALINDI", "COBRADO", "ABGEHOLT", "ПОЛУЧЕНО" },
         ["IN PROGRESS"] = new[] { "IN PROGRESS", "SÜRÜYOR", "EN CURSO", "LÄUFT", "В ПРОЦЕССЕ" },
         ["COMPLETED"] = new[] { "COMPLETED", "TAMAMLANDI", "COMPLETADO", "ERLEDIGT", "ВЫПОЛНЕНО" },
         ["STAGE {0}"] = new[] { "STAGE {0}", "AŞAMA {0}", "ETAPA {0}", "STUFE {0}", "ЭТАП {0}" },
         ["Complete all 3"] = new[] { "Complete all 3", "Üçünü de tamamla", "Completa las 3", "Schließe alle 3 ab", "Выполни все 3 задания" },
-        ["Permanent progress"] = new[] { "Permanent progress", "KalIcI ilerleme", "Progreso permanente", "Dauerhafter Fortschritt", "Прогресс сохраняется" },
-        ["Resets in {0}"] = new[] { "Resets in {0}", "Yenilenmesine {0}", "Se reinicia en {0}", "Neustart in {0}", "Обновление через {0}" },
-        ["Stage 5 reward: {0} gems\nSwipe up for more missions"] = new[] { "Stage 5 reward: {0} gems\nSwipe up for more missions", "5. aşama ödülü: {0} elmas\nDiğer görevler için yukarI kaydIr", "Etapa 5: {0} gemas\nDesliza hacia arriba para ver más", "Stufe 5: {0} Juwelen\nFür mehr Missionen nach oben wischen", "Награда за этап 5 — {0} кристаллов\nСмахни вверх, чтобы увидеть другие задания" },
-        ["Play {0} runs"] = new[] { "Play {0} runs", "{0} kez koş", "Juega {0} partidas", "Starte {0} Läufe", "Заверши забеги ({0})" },
-        ["Collect {0} coins"] = new[] { "Collect {0} coins", "{0} altIn topla", "Recoge {0} monedas", "Sammle {0} Münzen", "Собери монеты ({0})" },
-        ["Collect {0} coins in one run"] = new[] { "Collect {0} coins in one run", "Tek koşuda {0} altIn topla", "Recoge {0} monedas en una carrera", "Sammle {0} Münzen in einem Lauf", "Собери монеты за один забег ({0})" },
+        ["Permanent progress"] = new[] { "Permanent progress", "Kalıcı ilerleme", "Progreso permanente", "Dauerhafter Fortschritt", "Прогресс сохраняется" },
+        ["Resets in {0}"] = new[] { "Resets in {0}", "{0} sonra yenilenir", "Se reinicia en {0}", "Zurücksetzung in {0}", "Обновление через {0}" },
+        ["Stage 5 reward: {0} gems\nSwipe up for more missions"] = new[] { "Stage 5 reward: {0} gems\nSwipe up for more missions", "5. aşama ödülü: {0} elmas\nDiğer görevler için yukarı kaydır", "Etapa 5: {0} gemas de recompensa\nDesliza hacia arriba para ver más misiones", "Stufe 5: {0} Juwelen als Belohnung\nFür mehr Missionen nach oben wischen", "Награда за этап 5 — {0} кристаллов\nСмахни вверх, чтобы увидеть другие задания" },
+        ["Play {0} runs"] = new[] { "Play {0} runs", "{0} kez koş", "Juega {0} partidas", "Starte {0} Läufe", "Начни забеги ({0})" },
+        ["Collect {0} coins"] = new[] { "Collect {0} coins", "{0} altın topla", "Recoge {0} monedas", "Sammle {0} Münzen", "Собери монеты ({0})" },
+        ["Collect {0} coins in one run"] = new[] { "Collect {0} coins in one run", "Tek koşuda {0} altın topla", "Recoge {0} monedas en una carrera", "Sammle {0} Münzen in einem Lauf", "Собери монеты за один забег ({0})" },
         ["Survive {0} seconds in one run"] = new[] { "Survive {0} seconds in one run", "Tek koşuda {0} saniye dayan", "Aguanta {0} s en una carrera", "Halte in einem Lauf {0} Sek. durch", "Продержись {0} сек. за один забег" },
         ["Survive {0} seconds in total"] = new[] { "Survive {0} seconds in total", "Toplam {0} saniye dayan", "Aguanta {0} s en total", "Halte insgesamt {0} Sek. durch", "Продержись в сумме {0} сек." },
-        ["Collect {0} air balloons"] = new[] { "Collect {0} air balloons", "{0} hava balonu topla", "Recoge {0} globos de aire", "Sammle {0} Luftballons", "Собери воздушные шары ({0})" },
+        ["Collect {0} air balloons"] = new[] { "Collect {0} air balloons", "{0} hava balonu topla", "Recoge {0} globos", "Sammle {0} Luftballons", "Собери воздушные шары ({0})" },
         ["Collect {0} air balloons in one run"] = new[] { "Collect {0} air balloons in one run", "Tek koşuda {0} hava balonu topla", "Recoge {0} globos en una carrera", "Sammle {0} Luftballons in einem Lauf", "Собери шары за один забег ({0})" },
-        ["Run with {0} different skins"] = new[] { "Run with {0} different skins", "{0} farklI kostümle koş", "Corre con {0} aspectos distintos", "Laufe mit {0} verschiedenen Skins", "Используй разные скины ({0})" },
+        ["Run with {0} different skins"] = new[] { "Run with {0} different skins", "{0} farklı kostümle koş", "Corre con {0} aspectos distintos", "Laufe mit {0} verschiedenen Skins", "Используй разные скины ({0})" },
         ["Open {0} case"] = new[] { "Open {0} case", "{0} kutu aç", "Abre {0} caja", "Öffne {0} Kiste", "Открой кейс ({0})" },
-        ["Collect {0} coins in total"] = new[] { "Collect {0} coins in total", "Toplam {0} altIn topla", "Recoge {0} monedas en total", "Sammle insgesamt {0} Münzen", "Собери монеты за всё время ({0})" },
+        ["Collect {0} coins in total"] = new[] { "Collect {0} coins in total", "Toplam {0} altın topla", "Recoge {0} monedas en total", "Sammle insgesamt {0} Münzen", "Собери монеты за всё время ({0})" },
         ["Survive {0} minutes in total"] = new[] { "Survive {0} minutes in total", "Toplam {0} dakika dayan", "Aguanta {0} min en total", "Halte insgesamt {0} Min. durch", "Продержись в сумме {0} мин." },
-        ["Own {0} different skins"] = new[] { "Own {0} different skins", "{0} farklI kostüm edin", "Consigue {0} aspectos distintos", "Besitze {0} verschiedene Skins", "Собери разные скины ({0})" },
+        ["Own {0} different skins"] = new[] { "Own {0} different skins", "{0} farklı kostüm edin", "Consigue {0} aspectos distintos", "Besitze {0} verschiedene Skins", "Собери разные скины ({0})" },
         ["Open {0} cases"] = new[] { "Open {0} cases", "{0} kutu aç", "Abre {0} cajas", "Öffne {0} Kisten", "Открой кейсы ({0})" },
         ["Complete {0} daily missions"] = new[] { "Complete {0} daily missions", "{0} günlük görev tamamla", "Completa {0} misiones diarias", "Erfülle {0} Tagesmissionen", "Выполни ежедневные задания ({0})" },
-        ["Complete all dailies on {0} days"] = new[] { "Complete all dailies on {0} days", "{0} gün tüm günlük görevleri bitir", "Haz todas las diarias durante {0} días", "Schaffe an {0} Tagen alle Tagesmissionen", "Выполни все задания дня ({0} дн.)" },
-        ["Finish {0} runs lasting 120 seconds"] = new[] { "Finish {0} runs lasting 120 seconds", "120 saniyelik {0} koşu bitir", "Completa {0} carreras de 120 s", "Schaffe {0} Läufe von je 120 Sek.", "Заверши забеги по 120 сек. ({0})" },
+        ["Complete all daily missions on {0} days"] = new[] { "Complete all daily missions on {0} days", "{0} farklı günde tüm günlük görevleri tamamla", "Completa todas las misiones diarias en {0} días distintos", "Schließe an {0} Tagen alle Tagesmissionen ab", "Выполни все задания дня (дней: {0})" },
+        ["Survive at least 120 seconds in {0} runs"] = new[] { "Survive at least 120 seconds in {0} runs", "{0} farklı koşuda en az 120 saniye dayan", "Aguanta al menos 120 s en {0} carreras", "Halte in {0} Läufen je mindestens 120 Sek. durch", "Продержись не менее 120 сек. в каждом забеге ({0})" },
         ["OPEN CASE"] = new[] { "OPEN CASE", "KUTU AÇ", "ABRIR CAJA", "KISTE ÖFFNEN", "ОТКРЫТЬ КЕЙС" },
-        ["COLLECTION COMPLETE"] = new[] { "COLLECTION COMPLETE", "KOLEKSIYON TAMAMLANDI", "COLECCIÓN COMPLETA", "SAMMLUNG KOMPLETT", "КОЛЛЕКЦИЯ СОБРАНА" },
-        ["NEED {0} COINS"] = new[] { "NEED {0} COINS", "{0} ALTIN GEREKLI", "NECESITAS {0} MONEDAS", "{0} MÜNZEN BENÖTIGT", "НУЖНО {0} МОНЕТ" },
-        ["NEW SKIN!"] = new[] { "NEW SKIN!", "YENI KOSTÜM!", "¡NUEVO ASPECTO!", "NEUER SKIN!", "НОВЫЙ СКИН!" },
-        ["LOOK WHO YOU UNLOCKED"] = new[] { "LOOK WHO YOU UNLOCKED", "BAK KIM GELDI!", "¡MIRA A QUIÉN DESBLOQUEASTE!", "SCHAU, WEN DU FREIGESCHALTET HAST!", "ВОТ КОГО ТЫ ОТКРЫЛ!" },
-        ["UNLOCKED + EQUIPPED"] = new[] { "UNLOCKED + EQUIPPED", "AÇILDI VE SEÇILDI", "DESBLOQUEADO Y EQUIPADO", "FREIGESCHALTET UND ANGELEGT", "ОТКРЫТ И ВЫБРАН" },
-        ["UNLOCK A NEW LOOK!"] = new[] { "UNLOCK A NEW LOOK!", "YENI BIR KOSTÜM AÇ!", "¡DESBLOQUEA UN ASPECTO!", "SCHALTE EINEN SKIN FREI!", "ОТКРОЙ НОВЫЙ ОБРАЗ!" },
+        ["COLLECTION COMPLETE"] = new[] { "COLLECTION COMPLETE", "KOLEKSİYON TAMAMLANDI", "COLECCIÓN COMPLETA", "SAMMLUNG KOMPLETT", "КОЛЛЕКЦИЯ СОБРАНА" },
+        ["NEED {0} COINS"] = new[] { "NEED {0} COINS", "{0} ALTIN GEREKLİ", "NECESITAS {0} MONEDAS", "{0} MÜNZEN BENÖTIGT", "НУЖНО {0} МОНЕТ" },
+        ["NEW SKIN!"] = new[] { "NEW SKIN!", "YENİ KOSTÜM!", "¡NUEVO ASPECTO!", "NEUER SKIN!", "НОВЫЙ СКИН!" },
+        ["LOOK WHO YOU UNLOCKED!"] = new[] { "LOOK WHO YOU UNLOCKED!", "BAK KİM GELDİ!", "¡MIRA A QUIÉN DESBLOQUEASTE!", "SCHAU, WEN DU FREIGESCHALTET HAST!", "ВОТ КОГО ТЫ ОТКРЫЛ!" },
+        ["UNLOCKED + EQUIPPED"] = new[] { "UNLOCKED + EQUIPPED", "AÇILDI VE SEÇİLDİ", "DESBLOQUEADO Y EQUIPADO", "FREIGESCHALTET UND ANGELEGT", "ОТКРЫТ И ВЫБРАН" },
+        ["UNLOCK A NEW LOOK!"] = new[] { "UNLOCK A NEW LOOK!", "YENİ BİR KOSTÜM AÇ!", "¡DESBLOQUEA UN ASPECTO!", "SCHALTE EINEN SKIN FREI!", "ОТКРОЙ НОВЫЙ ОБРАЗ!" },
         ["OPENING..."] = new[] { "OPENING...", "AÇILIYOR...", "ABRIENDO...", "WIRD GEÖFFNET...", "ОТКРЫВАЕМ..." },
-        ["ADDED TO YOUR COLLECTION"] = new[] { "ADDED TO YOUR COLLECTION", "KOLEKSIYONUNA EKLENDI", "AÑADIDO A TU COLECCIÓN", "ZUR SAMMLUNG HINZUGEFÜGT", "ДОБАВЛЕНО В КОЛЛЕКЦИЮ" },
-        ["CASE CANCELLED - TRY AGAIN"] = new[] { "CASE CANCELLED - TRY AGAIN", "KUTU AÇILAMADI, TEKRAR DENE", "APERTURA CANCELADA, REINTENTA", "ABGEBROCHEN, ERNEUT VERSUCHEN", "ОТМЕНЕНО — ПОВТОРИ" },
-        ["UNLOCK IT IN THE MARKET"] = new[] { "UNLOCK IT IN THE MARKET", "MARKETTEN AÇABILIRSIN", "DESBLOQUÉALO EN LA TIENDA", "IM SHOP FREISCHALTEN", "ОТКРОЙ В МАГАЗИНЕ" },
+        ["ADDED TO YOUR COLLECTION"] = new[] { "ADDED TO YOUR COLLECTION", "KOLEKSİYONUNA EKLENDİ", "AÑADIDO A TU COLECCIÓN", "ZUR SAMMLUNG HINZUGEFÜGT", "ДОБАВЛЕНО В КОЛЛЕКЦИЮ" },
+        ["CASE CANCELLED - TRY AGAIN"] = new[] { "CASE CANCELLED - TRY AGAIN", "KUTU AÇMA İPTAL EDİLDİ. TEKRAR DENE.", "APERTURA CANCELADA, REINTENTA", "ABGEBROCHEN, ERNEUT VERSUCHEN", "ОТМЕНЕНО — ПОВТОРИ" },
+        ["UNLOCK IT IN THE MARKET"] = new[] { "UNLOCK IT IN THE MARKET", "MARKETTEN AÇABİLİRSİN", "DESBLOQUÉALO EN LA TIENDA", "IM SHOP FREISCHALTEN", "ОТКРОЙ В МАГАЗИНЕ" },
         ["PURCHASE COMING SOON"] = new[] { "PURCHASE COMING SOON", "YAKINDA SATIŞTA", "PRÓXIMAMENTE", "BALD ERHÄLTLICH", "СКОРО В ПРОДАЖЕ" },
-        ["—  GAME IS SAFE  —"] = new[] { "—  GAME IS SAFE  —", "—  OYUN DURAKLATILDI  —", "—  PARTIDA A SALVO  —", "—  SPIEL PAUSIERT  —", "—  ИГРА В БЕЗОПАСНОСТИ  —" },
+        ["—  GAME PAUSED  —"] = new[] { "—  GAME PAUSED  —", "—  OYUN DURAKLATILDI  —", "—  PARTIDA EN PAUSA  —", "—  SPIEL PAUSIERT  —", "—  ИГРА НА ПАУЗЕ  —" },
         ["LOW AIR"] = new[] { "LOW AIR", "HAVA AZ", "POCO AIRE", "WENIG LUFT", "МАЛО ВОЗДУХА" },
         ["ENDLESS"] = new[] { "ENDLESS", "SONSUZ", "INFINITO", "ENDLOS", "БЕСКОНЕЧНЫЙ РЕЖИМ" },
-        ["LOADING..."] = new[] { "LOADING...", "YÜKLENIYOR...", "CARGANDO...", "LADEN...", "ЗАГРУЗКА..." },
-        ["COULDN'T LOAD"] = new[] { "COULDN'T LOAD", "YÜKLENEMEDI", "ERROR DE CARGA", "LADEFEHLER", "ОШИБКА ЗАГРУЗКИ" },
+        ["LOADING..."] = new[] { "LOADING...", "YÜKLENİYOR...", "CARGANDO...", "LADEN...", "ЗАГРУЗКА..." },
+        ["COULDN'T LOAD"] = new[] { "COULDN'T LOAD", "YÜKLENEMEDİ", "ERROR DE CARGA", "LADEFEHLER", "ОШИБКА ЗАГРУЗКИ" },
         ["RETRY"] = new[] { "RETRY", "TEKRAR DENE", "REINTENTAR", "ERNEUT VERSUCHEN", "ПОВТОРИТЬ" },
         ["GO!"] = new[] { "GO!", "BAŞLA!", "¡VAMOS!", "LOS!", "ВПЕРЁД!" },
-        ["DRAG LEFT to move"] = new[] { "DRAG LEFT to move", "Sola gitmek için SOLA KAYDIR", "DESLIZA A LA IZQUIERDA para moverte", "WISCHE NACH LINKS zum Bewegen", "Веди пальцем ВЛЕВО" },
-        ["DRAG RIGHT to move"] = new[] { "DRAG RIGHT to move", "Sağa gitmek için SAĞA KAYDIR", "DESLIZA A LA DERECHA para moverte", "WISCHE NACH RECHTS zum Bewegen", "Веди пальцем ВПРАВО" },
-        ["TAP THE BLUE BUTTON to shrink"] = new[] { "TAP THE BLUE BUTTON to shrink", "Küçülmek için MAVI DÜĞMEYE DOKUN", "TOCA EL BOTÓN AZUL para encogerte", "TIPPE AUF DIE BLAUE TASTE zum Schrumpfen", "Нажми СИНЮЮ КНОПКУ, чтобы уменьшиться" },
-        ["DOUBLE TAP to fly"] = new[] { "DOUBLE TAP to fly", "Uçmak için IKI KEZ DOKUN", "TOCA DOS VECES para volar", "ZWEIMAL TIPPEN zum Fliegen", "Нажми ДВАЖДЫ, чтобы взлететь" },
-        ["DOUBLE TAP again to land"] = new[] { "DOUBLE TAP again to land", "Yere inmek için tekrar IKI KEZ DOKUN", "TOCA DOS VECES de nuevo para aterrizar", "Zum Landen wieder ZWEIMAL TIPPEN", "Снова нажми ДВАЖДЫ, чтобы приземлиться" },
+        ["DRAG LEFT to move"] = new[] { "DRAG LEFT to move", "Hareket etmek için SOLA SÜRÜKLE", "ARRASTRA A LA IZQUIERDA para moverte", "Zum Bewegen NACH LINKS ZIEHEN", "Веди пальцем ВЛЕВО" },
+        ["DRAG RIGHT to move"] = new[] { "DRAG RIGHT to move", "Hareket etmek için SAĞA SÜRÜKLE", "ARRASTRA A LA DERECHA para moverte", "Zum Bewegen NACH RECHTS ZIEHEN", "Веди пальцем ВПРАВО" },
+        ["TAP THE BLUE BUTTON to shrink"] = new[] { "TAP THE BLUE BUTTON to shrink", "Küçülmek için MAVİ DÜĞMEYE DOKUN", "TOCA EL BOTÓN AZUL para encogerte", "Zum Schrumpfen auf die BLAUE TASTE TIPPEN", "Нажми СИНЮЮ КНОПКУ, чтобы уменьшиться" },
+        ["DOUBLE-TAP to fly"] = new[] { "DOUBLE-TAP to fly", "Uçmak için İKİ KEZ DOKUN", "TOCA DOS VECES para volar", "Zum Fliegen ZWEIMAL TIPPEN", "Нажми ДВАЖДЫ, чтобы взлететь" },
+        ["DOUBLE-TAP again to land"] = new[] { "DOUBLE-TAP again to land", "Yere inmek için tekrar İKİ KEZ DOKUN", "TOCA DOS VECES de nuevo para aterrizar", "Zum Landen wieder ZWEIMAL TIPPEN", "Снова нажми ДВАЖДЫ, чтобы приземлиться" },
         ["PLEASE TRY AGAIN"] = new[] { "PLEASE TRY AGAIN", "TEKRAR DENE", "INTÉNTALO DE NUEVO", "ERNEUT VERSUCHEN", "ПОПРОБУЙ ЕЩЁ РАЗ" },
         ["AD NOT AVAILABLE"] = new[] { "AD NOT AVAILABLE", "REKLAM YOK", "ANUNCIO NO DISPONIBLE", "KEINE WERBUNG VERFÜGBAR", "РЕКЛАМА НЕДОСТУПНА" },
-        ["LOADING AD..."] = new[] { "LOADING AD...", "REKLAM YÜKLENIYOR...", "CARGANDO ANUNCIO...", "WERBUNG LÄDT...", "ЗАГРУЗКА РЕКЛАМЫ..." },
+        ["LOADING AD..."] = new[] { "LOADING AD...", "REKLAM YÜKLENİYOR...", "CARGANDO ANUNCIO...", "WERBUNG LÄDT...", "ЗАГРУЗКА РЕКЛАМЫ..." },
         ["AD NOT COMPLETED"] = new[] { "AD NOT COMPLETED", "REKLAM TAMAMLANMADI", "ANUNCIO INCOMPLETO", "WERBUNG ABGEBROCHEN", "ПРОСМОТР ПРЕРВАН" },
         ["2X REWARD CLAIMED"] = new[] { "2X REWARD CLAIMED", "2X ÖDÜL ALINDI", "PREMIO DOBLE RECIBIDO", "DOPPELTE BELOHNUNG ERHALTEN", "ДВОЙНАЯ НАГРАДА ПОЛУЧЕНА" },
         ["REWARD ALREADY CLAIMED"] = new[] { "REWARD ALREADY CLAIMED", "ÖDÜL ZATEN ALINDI", "PREMIO YA RECIBIDO", "BELOHNUNG BEREITS ERHALTEN", "НАГРАДА УЖЕ ПОЛУЧЕНА" },
-        ["RUN TO EARN REWARDS"] = new[] { "RUN TO EARN REWARDS", "ÖDÜL KAZANMAK IÇIN KOŞ", "CORRE PARA GANAR PREMIOS", "LAUFE FÜR BELOHNUNGEN", "БЕГИ И ПОЛУЧАЙ НАГРАДЫ" },
-        ["Watch an ad to claim 2x reward"] = new[] { "Watch an ad to claim 2x reward", "Ödülü ikiye katlamak için reklam izle", "Mira un anuncio para duplicar el premio", "Sieh Werbung für die doppelte Belohnung", "Посмотри рекламу, чтобы удвоить награду" },
+        ["RUN TO EARN REWARDS"] = new[] { "RUN TO EARN REWARDS", "ÖDÜL KAZANMAK İÇİN KOŞ", "CORRE PARA GANAR PREMIOS", "LAUFE FÜR BELOHNUNGEN", "БЕГИ И ПОЛУЧАЙ НАГРАДЫ" },
+        ["Watch an ad to double your reward"] = new[] { "Watch an ad to double your reward", "Ödülü ikiye katlamak için reklam izle", "Mira un anuncio para duplicar el premio", "Sieh dir Werbung an, um deine Belohnung zu verdoppeln", "Посмотри рекламу, чтобы удвоить награду" },
         ["KEEP GOING"] = new[] { "KEEP GOING", "KOŞMAYA DEVAM ET", "SIGUE CORRIENDO", "LAUF WEITER", "ПРОДОЛЖАЙ БЕГ" },
-        ["WATCH AN AD TO CONTINUE"] = new[] { "WATCH AN AD TO CONTINUE", "DEVAM ETMEK IÇIN REKLAM IZLE", "MIRA UN ANUNCIO PARA SEGUIR", "ZUM WEITERSPIELEN WERBUNG ANSEHEN", "ПОСМОТРИ РЕКЛАМУ, ЧТОБЫ ПРОДОЛЖИТЬ" },
+        ["WATCH AN AD TO CONTINUE"] = new[] { "WATCH AN AD TO CONTINUE", "DEVAM ETMEK İÇİN REKLAM İZLE", "MIRA UN ANUNCIO PARA SEGUIR", "ZUM WEITERSPIELEN WERBUNG ANSEHEN", "ПОСМОТРИ РЕКЛАМУ, ЧТОБЫ ПРОДОЛЖИТЬ" },
         ["YOUR DATA"] = new[] { "YOUR DATA", "VERİLERİN", "TUS DATOS", "DEINE DATEN", "ТВОИ ДАННЫЕ" },
-        ["Balloon Dog stores mission progress, high scores, coins, gems, owned skins, the selected skin and settings on this device."] = new[] { "Balloon Dog stores mission progress, high scores, coins, gems, owned skins, the selected skin and settings on this device.", "Balloon Dog görev ilerlemeni, rekorlarInI, altInlarInI, elmaslarInI, sahip olduğun kostümleri, seçili kostümünü ve ayarlarInI bu cihazda saklar.", "Balloon Dog guarda en este dispositivo tu progreso en misiones, récords, monedas, gemas, aspectos obtenidos, aspecto elegido y ajustes.", "Balloon Dog speichert Missionsfortschritt, Rekorde, Münzen, Juwelen, vorhandene Skins, den gewählten Skin und Einstellungen auf diesem Gerät.", "Balloon Dog хранит на этом устройстве прогресс заданий, рекорды, монеты, кристаллы, полученные скины, выбранный скин и настройки." },
-        ["Leaderboards use a Unity guest ID. Joining shares your nickname, score and skin publicly. Run time and distance are sent to validate scores."] = new[] { "Leaderboards use a Unity guest ID. Joining shares your nickname, score and skin publicly. Run time and distance are sent to validate scores.", "Sıralama Unity misafir kimliği kullanır. Katılırsan takma adın, skorun ve kostümün herkese görünür. Süre ve mesafe doğrulama için gönderilir.", "La clasificación usa un ID de invitado de Unity. Al unirte se publican tu alias, puntos y aspecto. Se envían tiempo y distancia para validar la partida.", "Die Rangliste nutzt eine Unity-Gast-ID. Bei Teilnahme sind Name, Punkte und Skin öffentlich. Zeit und Strecke werden zur Prüfung gesendet.", "Для таблицы лидеров используется гостевой идентификатор Unity. При участии твой ник, счёт и скин видны всем. Время и дистанция забега передаются для проверки результата." },
-        ["Deleting the app or clearing its local data may remove your saved progress."] = new[] { "Deleting the app or clearing its local data may remove your saved progress.", "UygulamayI silersen veya yerel verilerini temizlersen kayItlI ilerlemeni kaybedebilirsin.", "Si eliminas la aplicación o borras sus datos locales, puedes perder tu progreso.", "Wenn du die App oder ihre lokalen Daten löschst, kannst du deinen Spielstand verlieren.", "При удалении игры или очистке её локальных данных сохранённый прогресс может быть потерян." },
-        ["Privacy notice • Updated December 15, 2026"] = new[] { "Privacy notice • Updated December 15, 2026", "Gizlilik bildirimi • Güncelleme 15 AralIk 2026", "Privacidad • Actualizado el 15 de diciembre de 2026", "Datenschutz • Aktualisiert am 15. Dezember 2026", "Конфиденциальность • Обновлено 15 декабря 2026 г." },
-        ["AVAILABLE"] = new[] { "AVAILABLE", "ALINABILIR", "DISPONIBLE", "VERFÜGBAR", "ДОСТУПНО" },
+        ["Progress, scores, coins, gems and skins are saved on this device and in Unity Cloud Save. Settings stay on this device."] = new[] { "Progress, scores, coins, gems and skins are saved on this device and in Unity Cloud Save. Settings stay on this device.", "İlerlemen, puanın, altının, elmasların ve kostümlerin cihazında ve Unity Cloud Save’de saklanır. Ayarların cihazında kalır.", "El progreso, puntos, monedas, gemas y aspectos se guardan aquí y en Unity Cloud Save. Los ajustes se guardan solo aquí.", "Fortschritt, Punkte, Münzen, Juwelen und Skins werden hier und in Unity Cloud Save gespeichert. Einstellungen bleiben lokal.", "Прогресс, очки, монеты, кристаллы и скины хранятся на устройстве и в Unity Cloud Save. Настройки остаются на устройстве." },
+        ["Leaderboards use a Unity guest ID. Joining shares your nickname, score and skin publicly. Run time and distance are sent to validate scores."] = new[] { "Leaderboards use a Unity guest ID. Joining shares your nickname, score and skin publicly. Run time and distance are sent to validate scores.", "Sıralama için bir Unity misafir kimliği kullanılır. Katılırsan takma adın, puanın ve kostümün herkese görünür. Puanını doğrulamak için koşu süren ve mesafen gönderilir.", "La clasificación usa un ID de invitado de Unity. Al unirte se publican tu alias, puntos y aspecto. Se envían el tiempo y la distancia para validar la puntuación.", "Die Rangliste nutzt eine Unity-Gast-ID. Bei Teilnahme sind Spitzname, Punkte und Skin öffentlich. Zeit und Strecke werden zur Prüfung gesendet.", "Для таблицы лидеров используется гостевой идентификатор Unity. При участии твой ник, счёт и скин видны всем. Время и дистанция забега передаются для проверки результата." },
+        ["Cloud saves use your Unity guest ID. Deleting the app or its data may prevent access to your save. Cloud data may remain."] = new[] { "Cloud saves use your Unity guest ID. Deleting the app or its data may prevent access to your save. Cloud data may remain.", "Bulut kaydın Unity misafir kimliğine bağlıdır. Oyunu veya verilerini silersen kaydına erişimini kaybedebilirsin. Bulut verileri kalabilir.", "La partida en la nube usa tu ID de invitado de Unity. Al borrar la app o sus datos puedes perder el acceso. Los datos en la nube pueden permanecer.", "Der Cloud-Spielstand ist mit deiner Unity-Gast-ID verknüpft. Löschst du die App oder ihre Daten, kannst du den Zugriff verlieren. Cloud-Daten können erhalten bleiben.", "Облачное сохранение связано с гостевым ID Unity. При удалении игры или её данных можно потерять доступ к сохранению. Данные могут остаться в облаке." },
+        ["Privacy notice • Updated December 23, 2026"] = new[] { "Privacy notice • Updated December 23, 2026", "Gizlilik bildirimi • Son güncelleme 23 Aralık 2026", "Aviso de privacidad • Actualizado el 23 de diciembre de 2026", "Datenschutz • Aktualisiert am 23. Dezember 2026", "Конфиденциальность • Обновлено 23 декабря 2026 г." },
+        ["AVAILABLE"] = new[] { "AVAILABLE", "ALINABİLİR", "DISPONIBLE", "VERFÜGBAR", "ДОСТУПНО" },
         ["KEEP RUNNING"] = new[] { "KEEP RUNNING", "KOŞMAYA DEVAM", "SIGUE CORRIENDO", "LAUF WEITER", "БЕГИ ДАЛЬШЕ" },
-        ["ALL SKINS ARE OWNED"] = new[] { "ALL SKINS ARE OWNED", "TÜM KOSTÜMLER SENIN", "YA TIENES TODOS LOS ASPECTOS", "DU HAST ALLE SKINS", "ВСЕ СКИНЫ СОБРАНЫ" },
-        ["NOT ENOUGH GEMS"] = new[] { "NOT ENOUGH GEMS", "YETERSIZ ELMAS", "FALTAN GEMAS", "ZU WENIG JUWELEN", "МАЛО КРИСТАЛЛОВ" },
-        ["COIN LIMIT REACHED"] = new[] { "COIN LIMIT REACHED", "ALTIN LIMITINE ULASILDI", "LÍMITE DE MONEDAS", "MÜNZLIMIT ERREICHT", "ДОСТИГНУТ ЛИМИТ МОНЕТ" },
-        ["NOT ENOUGH COINS"] = new[] { "NOT ENOUGH COINS", "YETERSIZ ALTIN", "FALTAN MONEDAS", "ZU WENIG MÜNZEN", "МАЛО МОНЕТ" },
-        ["CASE COULD NOT BE OPENED"] = new[] { "CASE COULD NOT BE OPENED", "KUTU AÇILAMADI", "NO SE PUDO ABRIR LA CAJA", "KISTE NICHT GEÖFFNET", "НЕ УДАЛОСЬ ОТКРЫТЬ КЕЙС" },
-        ["USE THE MARKET REWARD WHEEL"] = new[] { "USE THE MARKET REWARD WHEEL", "MARKETTEKI ÇARKI ÇEVIR", "GIRA LA RULETA DE LA TIENDA", "DREH DAS RAD IM SHOP", "КРУТИ КОЛЕСО НАГРАД В МАГАЗИНЕ" },
-        ["ONE OPENING"] = new[] { "ONE OPENING", "BIR KUTU", "UNA CAJA", "EINE KISTE", "ОДНО ОТКРЫТИЕ" },
+        ["ALL SKINS ARE OWNED"] = new[] { "ALL SKINS ARE OWNED", "TÜM KOSTÜMLER SENİN", "YA TIENES TODOS LOS ASPECTOS", "DU HAST ALLE SKINS", "ВСЕ СКИНЫ СОБРАНЫ" },
+        ["NOT ENOUGH GEMS"] = new[] { "NOT ENOUGH GEMS", "YETERSİZ ELMAS", "FALTAN GEMAS", "ZU WENIG JUWELEN", "МАЛО КРИСТАЛЛОВ" },
+        ["COIN LIMIT REACHED"] = new[] { "COIN LIMIT REACHED", "ALTIN LİMİTİNE ULAŞILDI", "LÍMITE DE MONEDAS ALCANZADO", "MÜNZLIMIT ERREICHT", "ДОСТИГНУТ ЛИМИТ МОНЕТ" },
+        ["NOT ENOUGH COINS"] = new[] { "NOT ENOUGH COINS", "YETERSİZ ALTIN", "FALTAN MONEDAS", "ZU WENIG MÜNZEN", "МАЛО МОНЕТ" },
+        ["CASE COULD NOT BE OPENED"] = new[] { "CASE COULD NOT BE OPENED", "KUTU AÇILAMADI", "NO SE PUDO ABRIR LA CAJA", "KISTE KONNTE NICHT GEÖFFNET WERDEN", "НЕ УДАЛОСЬ ОТКРЫТЬ КЕЙС" },
+        ["USE THE MARKET REWARD WHEEL"] = new[] { "USE THE MARKET REWARD WHEEL", "MARKETTEKİ ÇARKI ÇEVİR", "GIRA LA RULETA DE LA TIENDA", "DREH DAS RAD IM SHOP", "КРУТИ КОЛЕСО НАГРАД В МАГАЗИНЕ" },
+        ["ONE OPENING"] = new[] { "ONE OPENING", "1 KUTU AÇ", "1 CAJA", "1 KISTE", "ОДНО ОТКРЫТИЕ" },
         ["BONUS"] = new[] { "BONUS", "BONUS", "EXTRA", "BONUS", "БОНУС" },
+        ["Complete all daily missions in one day"] = new[] { "Complete all daily missions in one day", "Bir günde tüm günlük görevleri tamamla", "Completa todas las misiones diarias en un día", "Schließe an einem Tag alle Tagesmissionen ab", "Выполни все ежедневные задания за день" },
+        ["COMING SOON"] = new[] { "COMING SOON", "YAKINDA", "PRÓXIMAMENTE", "DEMNÄCHST", "СКОРО" },
+        ["COMBO"] = new[] { "COMBO", "KOMBO", "COMBO", "KOMBO", "КОМБО" },
+        ["OUT OF AIR"] = new[] { "OUT OF AIR", "HAVA BİTTİ", "SIN AIRE", "KEINE LUFT MEHR", "ВОЗДУХ ЗАКОНЧИЛСЯ" },
+        ["BALLOON POPPED"] = new[] { "BALLOON POPPED", "BALON PATLADI", "EL GLOBO HA EXPLOTADO", "BALLON GEPLATZT", "ШАРИК ЛОПНУЛ" },
+        ["BURNED"] = new[] { "BURNED", "ALEVDE YANDIN", "TE HAS QUEMADO", "VERBRANNT", "ТЫ СГОРЕЛ" },
+        ["HIT THE SPIKES"] = new[] { "HIT THE SPIKES", "BALON DİKENLERE ÇARPTI", "EL GLOBO CHOCÓ CON LOS PINCHOS", "BALLON IN STACHELN GERATEN", "ШАРИК НАЛЕТЕЛ НА ШИПЫ" },
     };
 
     public static bool HasTranslation(string key) =>
@@ -219,6 +325,17 @@ internal sealed class BalloonDogLanguage : ITextPreprocessor
     public string PreprocessText(string text)
     {
         if (string.IsNullOrEmpty(text) || Current == 0) return text;
+        // Shop artwork uses US dollar placeholders until store prices are available.
+        if (text[0] == '$' && decimal.TryParse(text.Substring(1), System.Globalization.NumberStyles.AllowDecimalPoint,
+            System.Globalization.CultureInfo.InvariantCulture, out decimal usd))
+        {
+            string price = usd.ToString("F2", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',');
+            return CurrentCode == "tr" ? "$" + price : price + " $";
+        }
+        if (text[0] >= '0' && text[0] <= '9' && text.Contains(",") &&
+            int.TryParse(text, System.Globalization.NumberStyles.AllowThousands, System.Globalization.CultureInfo.InvariantCulture, out int amount)
+            && amount.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) == text)
+            return text.Replace(',', CurrentCode == "ru" ? ' ' : '.');
         if (text == "AD NOT COMPLETED — TRY AGAIN") return Translate("AD NOT COMPLETED") + " — " + Translate("RETRY");
         if (text == "AD UNAVAILABLE — TRY AGAIN") return Translate("AD NOT AVAILABLE") + " — " + Translate("RETRY");
         if (Labels.TryGetValue(text, out string[] row)) return LocalizedValue(row);
@@ -229,7 +346,7 @@ internal sealed class BalloonDogLanguage : ITextPreprocessor
             return Translate("BEST") + text.Substring(4);
         if (text.StartsWith("EQUIPPED  •  ", System.StringComparison.Ordinal))
             return Translate("EQUIPPED") + "  •  " + Translate(text.Substring("EQUIPPED  •  ".Length));
-        return CurrentCode == "tr" ? text.Replace('ı', 'I') : text;
+        return text;
     }
 }
 
@@ -307,11 +424,16 @@ public sealed partial class BalloonDogModernUI
         label.text = BalloonDogLanguage.Instance.PreprocessText(original);
         // Keep the authored font size when it fits. Constrain only the text beside the icons.
         label.fontSize = label.resizeTextMaxSize;
-        float available = label.rectTransform.rect.width;
+        // Font hinting rounds glyph advances differently at each canvas scale.
+        float available = label.rectTransform.rect.width - 8f;
         if (label.transform.parent.name == "MarketClose" || label.transform.parent.name == "MarketSkins")
             available = 308f;
         if (available > 0 && label.preferredWidth > available)
+        {
             label.fontSize = Mathf.Max(14, Mathf.FloorToInt(label.fontSize * available / label.preferredWidth));
+            while (label.fontSize > 14 && label.preferredWidth > available)
+                label.fontSize--;
+        }
     }
 
     private void RefreshResultTitleArtwork()

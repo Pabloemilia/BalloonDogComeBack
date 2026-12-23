@@ -664,7 +664,7 @@ public sealed class BalloonDogPrototypeBootstrap : MonoBehaviour
             new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f),
             new Vector2(0f, 115f), new Vector2(420f, 210f));
         Image shrinkImage = shrinkButton.GetComponent<Image>();
-        shrinkImage.sprite = Resources.Load<Sprite>("shrink_transform_icon");
+        MainMenuController.ApplyShrinkArtwork(shrinkImage);
         shrinkImage.color = Color.white;
         shrinkImage.preserveAspect = true;
         GetOrAdd<HoldShrinkButton>(shrinkButton).Configure(sizeController);

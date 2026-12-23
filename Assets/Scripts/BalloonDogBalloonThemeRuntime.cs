@@ -14,7 +14,9 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
 {
     private const string RuntimeObjectName = "__BalloonDogBalloonThemeRuntime";
 
-    private float nextRefreshTime;
+    private readonly List<RectTransform> controls = new();
+    private RectTransform mainRect;
+    private float styledWidth;
     private static Sprite roundedUiSprite;
     private static Sprite coinIconSprite;
     private static Sprite counterCoinIconSprite;
@@ -48,30 +50,23 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
     private void OnDestroy()
     {
         SceneManager.sceneLoaded -= HandleSceneLoaded;
+        sceneObjects.Clear();
     }
 
-    private void Start()
+    // Reflow only when the active menu's safe width changes.
+    private void LateUpdate()
     {
-        RefreshNow();
-    }
-
-    private void Update()
-    {
-        // Gameplay has its own live HUD. Menu styling can wait until the run pauses or ends.
-        if (Time.unscaledTime < nextRefreshTime || GameManager.Instance != null && GameManager.Instance.IsRunning)
-        {
-            return;
-        }
-
-        nextRefreshTime = Time.unscaledTime + 0.35f;
-        RefreshNow();
+        if (mainRect != null && mainRect.gameObject.activeInHierarchy &&
+            !Mathf.Approximately(styledWidth, mainRect.rect.width))
+            RefreshMainMenu();
     }
 
     private void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         PolishedTextIds.Clear();
         RemoveOld3DLetterObjects();
-        RefreshNow();
+        mainRect = null;
+        sceneObjects.Clear();
     }
 
     internal void RefreshMainMenu()
@@ -79,6 +74,7 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
         GameObject mainScreen = FindSceneObject("ModernMainScreen");
         if (mainScreen != null && mainScreen.activeInHierarchy)
         {
+            styledWidth = mainRect.rect.width;
             StyleBackground(mainScreen);
             BuildOrRefreshTitle();
             FixMenuButtons();
@@ -89,32 +85,29 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
 
     }
 
-    // Share a single lookup across this pass, including inactive panels.
+    // The UI is built after sceneLoaded. Index only its canvases, including hidden panels.
     private static readonly Dictionary<string, GameObject> sceneObjects = new();
-    private static bool refreshing;
 
-    private void RefreshNow()
+    internal void BindInterface(Canvas menu, Canvas pause)
     {
-        if (refreshing) return;
-        refreshing = true;
-        try
-        {
-            foreach (Transform item in Resources.FindObjectsOfTypeAll<Transform>())
-            {
-                if (item != null && item.gameObject.scene.IsValid())
-                    sceneObjects.TryAdd(item.name, item.gameObject);
-            }
-            RefreshMainMenu();
-            FixSecondaryScreens();
-            FixPauseScreen();
-            FixGameplayHud();
-            FixResultScreen();
-        }
-        finally
-        {
-            sceneObjects.Clear();
-            refreshing = false;
-        }
+        sceneObjects.Clear();
+        PolishedTextIds.Clear();
+        IndexCanvas(menu);
+        IndexCanvas(pause);
+        mainRect = FindRect("ModernMainScreen");
+        FixSecondaryScreens();
+        FixPauseScreen();
+        FixGameplayHud();
+        FixResultScreen();
+    }
+
+    private void IndexCanvas(Canvas root)
+    {
+        if (root == null) return;
+        root.GetComponentsInChildren(true, controls);
+        foreach (RectTransform control in controls)
+            sceneObjects.TryAdd(control.name, control.gameObject);
+        controls.Clear();
     }
 
     private static void FixPauseScreen()
@@ -447,7 +440,7 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
         coin.fontWeight = FontWeight.Bold;
         coin.alignment = TextAlignmentOptions.MidlineLeft;
         coin.color = new Color(0.32f, 0.18f, 0.02f, 1f);
-        coin.enableWordWrapping = false;
+        coin.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
         ApplySmoothLowPolyText(coin, 1.2f);
 
         RectTransform labelRect = coin.rectTransform;
@@ -693,7 +686,7 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
         best.fontWeight = FontWeight.Bold;
         best.alignment = TextAlignmentOptions.Center;
         best.color = Color.white;
-        best.enableWordWrapping = false;
+        best.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
         ApplySmoothLowPolyText(best, 1.2f);
         RectTransform labelRect = best.rectTransform;
         labelRect.anchorMin = Vector2.zero;
@@ -714,7 +707,7 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
             level.fontWeight = FontWeight.Bold;
             level.alignment = TextAlignmentOptions.Center;
             level.color = Color.white;
-            level.enableWordWrapping = false;
+            level.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             ApplySmoothLowPolyText(level, 0.12f);
             level.rectTransform.anchoredPosition = new Vector2(0f, 505f);
             level.rectTransform.sizeDelta = new Vector2(230f, 64f);
@@ -745,7 +738,7 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
             progress.fontWeight = FontWeight.Regular;
             progress.color = Color.white;
             progress.alignment = TextAlignmentOptions.Center;
-            progress.enableWordWrapping = false;
+            progress.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             ApplySmoothLowPolyText(progress, 0.15f);
         }
 
@@ -756,7 +749,7 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
             score.fontStyle = FontStyles.Normal;
             score.fontWeight = FontWeight.Regular;
             score.color = Color.white;
-            score.enableWordWrapping = false;
+            score.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             ApplySmoothLowPolyText(score, 0f);
         }
 
@@ -775,7 +768,7 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
             skin.fontWeight = FontWeight.Regular;
             skin.color = Color.white;
             skin.alignment = TextAlignmentOptions.Center;
-            skin.enableWordWrapping = false;
+            skin.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             ApplySmoothLowPolyText(skin, 0.1f);
         }
     }
@@ -795,7 +788,7 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
             title.fontSize = 64f;
             title.alignment = TextAlignmentOptions.Center;
             title.color = Color.white;
-            title.enableWordWrapping = false;
+            title.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             ApplySmoothLowPolyText(title, 0.1f);
         }
 
@@ -805,7 +798,7 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
             reason.fontSize = 24f;
             reason.alignment = TextAlignmentOptions.Center;
             reason.color = new Color(0.88f, 0.84f, 0.96f, 1f);
-            reason.enableWordWrapping = false;
+            reason.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             ApplySmoothLowPolyText(reason, 0f);
             reason.rectTransform.sizeDelta = new Vector2(760f, 70f);
         }
@@ -848,7 +841,7 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
         text.fontWeight = FontWeight.Regular;
         text.alignment = TextAlignmentOptions.Center;
         text.color = color;
-        text.enableWordWrapping = false;
+        text.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
         text.overflowMode = TextOverflowModes.Ellipsis;
         ApplySmoothLowPolyText(text, 0f);
         text.rectTransform.anchoredPosition = anchoredPosition;
@@ -1186,7 +1179,7 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
         label.alignment = TextAlignmentOptions.Center;
         label.color = Color.white;
         label.raycastTarget = false;
-        label.enableWordWrapping = false;
+        label.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
         label.overflowMode = TextOverflowModes.Overflow;
         label.characterSpacing = 0f;
         label.margin = new Vector4(10f, 5f, 10f, 7f);
@@ -1542,7 +1535,6 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
 
         Vector2 c = new Vector2((size - 1) * 0.5f, (size - 1) * 0.5f);
         float innerHole = size * 0.12f;
-        float baseRadius = size * 0.22f;
         float toothRadius = size * 0.30f;
         for (int y = 0; y < size; y++)
         {
@@ -1644,20 +1636,8 @@ public sealed class BalloonDogBalloonThemeRuntime : MonoBehaviour
         return go.GetComponentInChildren<T>(true);
     }
 
-    private static GameObject FindSceneObject(string objectName)
-    {
-        if (refreshing)
-            return sceneObjects.TryGetValue(objectName, out var found) ? found : null;
-
-        foreach (Transform transform in Resources.FindObjectsOfTypeAll<Transform>())
-        {
-            if (transform != null && transform.name == objectName && transform.gameObject.scene.IsValid())
-            {
-                return transform.gameObject;
-            }
-        }
-        return null;
-    }
+    private static GameObject FindSceneObject(string objectName) =>
+        sceneObjects.TryGetValue(objectName, out var found) ? found : null;
 
     private static void SetChildActive(Transform parent, string childName, bool active)
     {

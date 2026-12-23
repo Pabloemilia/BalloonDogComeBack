@@ -46,7 +46,7 @@ public sealed class ComboDisplay : MonoBehaviour
         if (comboText != null)
         {
             comboText.gameObject.SetActive(combo > 1);
-            comboText.text = combo > 1 ? $"x{combo} COMBO" : string.Empty;
+            comboText.text = combo > 1 ? $"x{combo} " + BalloonDogLanguage.Translate("COMBO") : string.Empty;
             comboText.transform.localScale = combo > 1
                 ? Vector3.one * (1f + Mathf.Min(combo, 8) * 0.025f)
                 : Vector3.one;

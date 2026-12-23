@@ -132,6 +132,7 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
     private float glide;
     private float bank;
     private float floatPhase;
+    private NinetailFire fire;
 
     private void Awake()
     {
@@ -166,6 +167,7 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
         if (skins.CurrentSkinIndex != 0)
         {
             BindSeparatePaws();
+            if (skins.CurrentSkinId == "skin_N\u0130NETA\u0130L") fire = new NinetailFire(skin);
             if (skins.CurrentSkinId == "skin_ObsidianPhoenix_Rigged") BindPhoenixWings(visual);
             return;
         }
@@ -253,7 +255,8 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
             {
                 string name = renderer.name;
                 bool belongsToPaw = name.StartsWith("Leg",StringComparison.Ordinal) ||
-                    name.StartsWith("Paw",StringComparison.Ordinal) || name.StartsWith("Boot",StringComparison.Ordinal);
+                    name.StartsWith("Paw",StringComparison.Ordinal) || name.StartsWith("Boot",StringComparison.Ordinal) ||
+                    name.StartsWith("AnkleCuff_",StringComparison.Ordinal);
                 if (!belongsToPaw || !name.Contains(PawNames[paw])) continue;
                 Transform part = renderer.transform;
                 pawParts.Add(new PawPart
@@ -295,6 +298,7 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
 
         Vector3 velocity = body.linearVelocity;
         float forward = runner.enabled && runner.MovementEnabled ? Mathf.Max(0f,velocity.z) : 0f;
+        fire?.Tick(velocity.x, forward, Time.deltaTime);
         float blend = 1f - Mathf.Exp(-10f*Time.deltaTime);
         float airborne = form != null && form.IsHelicopterActive ? 1f : 0f;
         glide = Mathf.Lerp(glide,airborne,blend);
@@ -374,6 +378,8 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
 
     private void RestoreSkin()
     {
+        fire?.Release();
+        fire = null;
         if (phoenixRenderer != null)
         {
             leftWing.Restore();
