@@ -25,6 +25,7 @@ public sealed partial class BalloonDogModernUI
     private TMP_Text missionsTimer;
     private TMP_Text missionsFooter;
     private Button dailyTab, normalTab;
+    private static string WeeklyTabLabel => Lb("WEEKLY","HAFTALIK","SEMANAL","WOCHE", "ЗА НЕДЕЛЮ");
     private CanvasGroup missionsMenuGroup;
     private ScrollRect missionsScroll;
     private bool normalMissions;
@@ -88,7 +89,7 @@ public sealed partial class BalloonDogModernUI
         AddTextShadow(heading,new Color(0f,.36f,.68f,.35f),new Vector2(0f,-3f));
         BuildMissionClose();
         dailyTab = CreateButton(missionsWindow,"DailyTab","DAILY",new Vector2(-211f,445f),new Vector2(402f,114f),Cyan,Color.white,()=>SelectPopupTab(false),48f);
-        normalTab = CreateButton(missionsWindow,"NormalTab","MISSIONS",new Vector2(211f,445f),new Vector2(402f,114f),Cyan,Color.white,()=>SelectPopupTab(true),48f);
+        normalTab = CreateButton(missionsWindow,"NormalTab",WeeklyTabLabel,new Vector2(211f,445f),new Vector2(402f,114f),Cyan,Color.white,()=>SelectPopupTab(true),48f);
         missionsTimer = CreateText(missionsWindow,"ResetTimer","",new Vector2(0f,337f),new Vector2(840f,56f),37f,
             new Color(.28f,.45f,.65f),FontStyles.Normal,TextAlignmentOptions.Center);
 

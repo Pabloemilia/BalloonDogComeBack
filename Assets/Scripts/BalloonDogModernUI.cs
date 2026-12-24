@@ -4022,7 +4022,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         if (pauseTokenText != null)
         {
             pauseTokenText.text =
-                BalloonDogEconomy.Coins.ToString("N0");
+                BalloonDogEconomy.CalculateRunCoins(scoreController != null ? scoreController.DistanceTravelled : 0d).ToString("N0");
         }
     }
 

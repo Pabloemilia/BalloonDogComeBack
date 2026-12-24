@@ -135,7 +135,7 @@ public sealed partial class BalloonDogModernUI
         title.enableAutoSizing = true;
         title.fontSizeMin = 40;
         dailyTab.GetComponentInChildren<TMP_Text>().text = board ? Lb("ALL TIME", "TÜM ZAMANLAR", "HISTÓRICO", "GESAMT", "ЗА ВСЁ ВРЕМЯ") : "DAILY";
-        normalTab.GetComponentInChildren<TMP_Text>().text = board ? Lb("WEEKLY","HAFTALIK","SEMANAL","WOCHE", "ЗА НЕДЕЛЮ") : "MISSIONS";
+        normalTab.GetComponentInChildren<TMP_Text>().text = WeeklyTabLabel;
         if (board) SetAliasEditor(BalloonDogScores.Name.Length == 0);
     }
 
