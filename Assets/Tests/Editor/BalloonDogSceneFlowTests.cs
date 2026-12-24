@@ -169,6 +169,7 @@ public sealed class BalloonDogSceneFlowTests
         var mesh = classic.GetComponentInChildren<MeshFilter>();
         float floor = (float)course.GetType().GetField("floorY", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(course);
         Camera camera = Camera.main;
+        Quaternion gameplayRotation = camera.transform.rotation;
         Assert.That(camera.cullingMask, Is.Zero);
 
         // Equipping a skin in the paused menu can leave it in the authored pose.
@@ -185,8 +186,20 @@ public sealed class BalloonDogSceneFlowTests
             yield return null;
         }
         Assert.That(menu.activeInHierarchy, Is.False);
-        Assert.That(Time.timeScale, Is.Zero, "The countdown still freezes physics.");
+        Assert.That(Time.timeScale, Is.Zero, "Physics must wait for the first stride.");
         Assert.That(VisibleFootHeight(mesh), Is.EqualTo(floor + .01f).Within(.006f));
+        deadline = Time.realtimeSinceStartup + 8f;
+        while (!GameObject.Find("Golden bone") && Time.realtimeSinceStartup < deadline) yield return null;
+        Assert.That(GameObject.Find("Golden bone"), Is.Not.Null);
+        Assert.That(Quaternion.Angle(gameplayRotation, camera.transform.rotation), Is.GreaterThan(20f));
+        while (Time.timeScale == 0 && Time.realtimeSinceStartup < deadline) yield return null;
+        Assert.That(Time.timeScale, Is.Positive);
+        Assert.That(GameObject.Find("Golden bone"), Is.Not.Null, "Movement should start during the throw.");
+        while (GameObject.Find("Throw glints") && Time.realtimeSinceStartup < deadline) yield return null;
+        Assert.That(GameObject.Find("Throw glints"), Is.Null);
+        Assert.That(GameObject.Find("Golden bone"), Is.Null);
+        Assert.That(Quaternion.Angle(gameplayRotation, camera.transform.rotation), Is.LessThan(.1f));
+        Assert.That(GameObject.Find("ModernGameplayOverlay").GetComponent<CanvasGroup>().alpha, Is.EqualTo(1f));
         yield return new ExitPlayMode();
     }
 

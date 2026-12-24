@@ -15,7 +15,9 @@ internal static class BalloonDogScores
     private const string Lifetime = Prefix + "Global";
     private const string Weekly = Prefix + "Weekly";
     private const string Alias = Prefix + "Alias";
-    private static Task login, upload, joining;
+    private static Task upload, joining;
+    private static TaskCompletionSource<bool> login;
+    internal const int LoginTimeoutSeconds = 30;
     internal static async Task DrainWrites()
     {
         if (joining != null && !joining.IsCompleted) await joining;
@@ -98,26 +100,65 @@ internal static class BalloonDogScores
             _ = Flush();
     }
 
-    internal static Task Connect()
+    internal static Task Connect() => GetOrStartLogin(Authenticate);
+
+    // Share a live attempt, never an expired one. Publish it before calling the
+    // SDK because sign-in events can synchronously trigger other callers.
+    private static Task GetOrStartLogin(Func<Task, Task> authenticate)
     {
-        if (login == null || login.IsCompleted) login = Authenticate();
-        return login;
+        if (login != null && !login.Task.IsCompleted) return login.Task;
+        var current = new TaskCompletionSource<bool>();
+        login = current;
+        _ = CompleteLogin(current, authenticate);
+        // Leaderboard and deletion calls can run without the scene's sync watchdog.
+        if (!current.Task.IsCompleted)
+            _ = ExpireAfter(current.Task, LoginTimeoutSeconds * 1000);
+        return current.Task;
     }
 
-    private static async Task Authenticate()
+    private static async Task ExpireAfter(Task expected, int milliseconds)
+    {
+        await Task.Delay(milliseconds);
+        ExpireLogin(expected);
+    }
+
+    internal static void ExpireLogin(Task expected)
+    {
+        if (expected != null && login?.Task == expected && !expected.IsCompleted)
+            login.TrySetException(new TimeoutException("Guest login timed out."));
+    }
+
+    private static async Task CompleteLogin(TaskCompletionSource<bool> current, Func<Task, Task> authenticate)
+    {
+        try
+        {
+            await authenticate(current.Task);
+            current.TrySetResult(true);
+        }
+        catch (Exception e) { current.TrySetException(e); }
+    }
+
+    private static async Task Authenticate(Task attempt)
     {
         if (UnityServices.State != ServicesInitializationState.Initialized)
             await UnityServices.InitializeAsync();
+        if (attempt.IsCompleted) return;
         var auth = AuthenticationService.Instance;
         if (!auth.IsAuthorized)
         {
+            // The SDK owns the session token and serializes anonymous sign-ins.
+            // Never force a pending sign-in back to SignedOut just to retry.
             if (auth.IsSignedIn) auth.SignOut();
             await auth.SignInAnonymouslyAsync();
         }
+        if (attempt.IsCompleted) return;
         if (BalloonDogOnline.Ready && Name.Length > 0 && PlayerPrefs.GetString(Prefix + "Owner") != auth.PlayerId)
         {
+            string player = auth.PlayerId;
             await auth.UpdatePlayerNameAsync(Name);
-            PlayerPrefs.SetString(Prefix + "Owner", auth.PlayerId);
+            if (attempt.IsCompleted) return;
+            if (auth.PlayerId != player) throw new InvalidOperationException("Guest account changed.");
+            PlayerPrefs.SetString(Prefix + "Owner", player);
             BalloonDogOnline.Save();
         }
     }

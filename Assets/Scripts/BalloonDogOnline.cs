@@ -24,6 +24,13 @@ internal sealed class BalloonDogOnline : MonoBehaviour
     const string DataRemoved = "BalloonDog.Delete.RemoteDone";
     bool deleting, removing, delayed;
     float retryDeletion;
+    const float RequestLimit = 30f;
+    int attempt, failures, stalledLogins;
+    bool serverDelayed;
+    Task pendingWrite, pendingLogin;
+    GameObject serverPanel;
+    Button retryButton;
+    TMPro.TMP_Text serverMessage;
     bool offlineTest = false;
     float disconnectedSince = -1f;
     Image inputShield;
@@ -88,7 +95,7 @@ internal sealed class BalloonDogOnline : MonoBehaviour
         }
         if (busy)
         {
-            if (now >= deadline) Block();
+            CheckDeadline(now);
             return;
         }
         if (now >= nextCheck || (ready && now >= nextSave && PlayerPrefs.GetInt(Pending) == 1))
@@ -110,7 +117,9 @@ internal sealed class BalloonDogOnline : MonoBehaviour
                 Time.realtimeSinceStartup);
             bool showPrivacy = offline && !ReadingPrivacy;
             SetOfflineVisual(showPrivacy);
-            if (showPrivacy)
+            bool showServer = serverDelayed && !suspended && !conflict && !deleting &&
+                !ReadingPrivacy && !offline && disconnectedSince < 0f;
+            if (showPrivacy || showServer)
             {
                 // Boot waits for the cloud before loading Game and its EventSystem.
                 if (EventSystem.current == null && FindAnyObjectByType<EventSystem>() == null)
@@ -119,10 +128,26 @@ internal sealed class BalloonDogOnline : MonoBehaviour
                     new GameObject("ConnectionInput", typeof(EventSystem),
                         typeof(UnityEngine.InputSystem.UI.InputSystemUIInputModule));
                 }
-                if (privacyButton == null)
+                if (showServer && serverPanel == null)
+                    serverPanel = BalloonDogModernUI.BuildServerRetry(cover.transform, RetryNow,
+                        out retryButton, out serverMessage);
+                if (showPrivacy && privacyButton == null)
                     privacyButton = BalloonDogModernUI.BuildConnectionPrivacyButton(cover.transform, OpenPrivacy);
             }
             if (privacyButton != null) privacyButton.SetActive(showPrivacy);
+            if (serverPanel != null)
+            {
+                serverPanel.SetActive(showServer);
+                if (showServer)
+                {
+                    retryButton.interactable = !busy;
+                    serverMessage.text = stalledLogins >= 2
+                        ? Local("Sign-in is stuck. Reopen the game if this continues.", "Giriş gecikti. Sorun sürerse oyunu kapatıp yeniden aç.", "Si el inicio de sesión sigue bloqueado, reinicia el juego.", "Falls die Anmeldung weiter hängt, starte das Spiel neu.", "Если вход не удаётся, перезапусти игру.")
+                        : busy
+                        ? Local("Waiting for the server…", "Sunucudan yanıt bekleniyor…", "Esperando al servidor…", "Warte auf den Server…", "Ожидание ответа сервера…")
+                        : Local("Server unavailable. Retrying automatically.", "Sunucuya ulaşılamadı. Otomatik olarak tekrar denenecek.", "Servidor no disponible. Se reintentará.", "Server nicht erreichbar. Neuer Versuch folgt.", "Сервер недоступен. Повторим автоматически.");
+                }
+            }
             if (Time.timeScale > 0f) previousScale = Time.timeScale;
             Time.timeScale = 0f;
             var events = EventSystem.current;
@@ -168,27 +193,64 @@ internal sealed class BalloonDogOnline : MonoBehaviour
         PlayerPrefs.Save();
     }
 
+    void RetryNow()
+    {
+        if (busy || ready || conflict || deleting || suspended || ReadingPrivacy) return;
+        nextCheck = 0;
+    }
+
+    void CheckDeadline(float now)
+    {
+        if (now < deadline) return;
+        serverDelayed = true;
+        // A late SDK response must not overwrite a newer profile or release its lock.
+        // Keep any pending write so the next read can check whether it committed.
+        attempt++;
+        // Invalidate this sync first: expiring login may resume its await inline.
+        if (pendingLogin != null) stalledLogins++;
+        BalloonDogScores.ExpireLogin(pendingLogin);
+        pendingLogin = null;
+        busy = false;
+        Block();
+        nextCheck = now + 4f;
+    }
+
+    void ResolvePendingWrite(bool pendingAtRead, string token)
+    {
+        // A changed revision is validated against the exact snapshot below.
+        // If the read raced a write, wait for fresh evidence before sending another.
+        if (pendingAtRead && token == revision) throw new TimeoutException();
+        pendingWrite = null;
+    }
+
     async Task Synchronize()
     {
+        int current = ++attempt;
         busy = true;
-        deadline = Time.realtimeSinceStartup + 7f;
+        deadline = Time.realtimeSinceStartup + BalloonDogScores.LoginTimeoutSeconds;
         bool read = verify || !loaded || PlayerPrefs.GetInt(Pending) != 1;
         verify = false;
         try
         {
-            await BalloonDogScores.Connect();
-            if (this == null) return;
+            pendingLogin = BalloonDogScores.Connect();
+            await pendingLogin;
+            if (this == null || current != attempt) return;
+            pendingLogin = null;
+            stalledLogins = 0;
             string id = AuthenticationService.Instance.PlayerId;
             var player = CloudSaveService.Instance.Data.Player;
             if (loaded && owner != id) { conflict = true; Block(); return; }
             if (read)
             {
+                deadline = Time.realtimeSinceStartup + RequestLimit;
+                bool pendingAtRead = pendingWrite != null && !pendingWrite.IsCompleted;
                 var items = await player.LoadAsync(new HashSet<string> { Key });
-                if (this == null) return;
+                if (this == null || current != attempt) return;
                 bool exists = items.TryGetValue(Key, out var item);
                 string remote = exists ? item.Value.GetAs<string>() : null;
                 string token = exists ? item.WriteLock : null;
                 if (exists && string.IsNullOrEmpty(token)) throw new FormatException();
+                ResolvePendingWrite(pendingAtRead, token);
                 if (!loaded)
                 {
                     owner = id;
@@ -232,11 +294,15 @@ internal sealed class BalloonDogOnline : MonoBehaviour
             if (snapshot != confirmed)
             {
                 uncertain = snapshot;
-                var locks = await player.SaveAsync(new Dictionary<string, SaveItem>
+                deadline = Time.realtimeSinceStartup + RequestLimit;
+                var save = player.SaveAsync(new Dictionary<string, SaveItem>
                 {
                     [Key] = new SaveItem(snapshot, revision)
                 });
-                if (this == null) return;
+                pendingWrite = save;
+                var locks = await save;
+                if (this == null || current != attempt) return;
+                pendingWrite = null;
                 if (string.IsNullOrEmpty(locks[Key])) throw new FormatException();
                 revision = locks[Key];
                 confirmed = snapshot;
@@ -245,6 +311,9 @@ internal sealed class BalloonDogOnline : MonoBehaviour
             }
             else if (PlayerPrefs.GetInt(Pending) == 1) Remember();
 
+            failures = 0;
+            serverDelayed = false;
+            if (serverPanel != null) serverPanel.SetActive(false);
             nextCheck = Time.realtimeSinceStartup + 8f;
             nextSave = Time.realtimeSinceStartup + 1f;
             if (deleting || ReadingPrivacy || verify || suspended || Application.internetReachability == NetworkReachability.NotReachable)
@@ -264,13 +333,27 @@ internal sealed class BalloonDogOnline : MonoBehaviour
         }
         catch (Exception e)
         {
-            if (this == null) return;
+            if (this == null || current != attempt) return;
             Debug.LogWarning("Cloud sync: " + e.GetType().Name);
             if (e is FormatException) conflict = true;
+            else if (pendingLogin != null && (e is TimeoutException ||
+                e is AuthenticationException authError && authError.ErrorCode == AuthenticationErrorCodes.ClientInvalidUserState))
+            {
+                stalledLogins++;
+                serverDelayed = true;
+            }
+            else if (++failures >= 2) serverDelayed = true;
             Block();
             nextCheck = Time.realtimeSinceStartup + 4f;
         }
-        finally { busy = false; }
+        finally
+        {
+            if (current == attempt)
+            {
+                pendingLogin = null;
+                busy = false;
+            }
+        }
     }
 
     static bool NoNetwork()
@@ -334,7 +417,7 @@ internal sealed class BalloonDogOnline : MonoBehaviour
         try
         {
             // Finish existing saves before removing anything. Update stops scheduling new ones.
-            while (busy) await Task.Yield();
+            while (busy || (pendingWrite != null && !pendingWrite.IsCompleted)) await Task.Yield();
             await BalloonDogScores.DrainWrites();
             string expected = PlayerPrefs.GetString(DeleteOwner, owner ?? "");
             await BalloonDogScores.Connect();

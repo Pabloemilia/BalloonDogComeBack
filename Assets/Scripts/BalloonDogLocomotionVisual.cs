@@ -45,6 +45,9 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
         private readonly Vector3 liftAxis;
         private readonly Vector3 sweepAxis;
         private readonly Vector3 featherAxis;
+        private readonly Vector3 foldAxis;
+        private readonly Vector3 foldedFeatherAxis;
+        private readonly float handedness;
         private readonly Transform[] feathers;
         private readonly Quaternion[] featherRest;
 
@@ -64,6 +67,9 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
             liftAxis = parent.InverseTransformDirection(player.forward) * side;
             sweepAxis = parent.InverseTransformDirection(player.up) * side;
             featherAxis = Quaternion.Inverse(flightRotation) * liftAxis;
+            handedness = side;
+            foldAxis = parent.InverseTransformDirection(player.right);
+            foldedFeatherAxis = Quaternion.Inverse(groundRotation) * foldAxis;
             feathers = new Transform[8];
             featherRest = new Quaternion[feathers.Length];
             for (int i = 0; i < feathers.Length; i++)
@@ -74,7 +80,7 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
             }
         }
 
-        public void Pose(float flight, float phase)
+        public void Pose(float flight, float phase, float stride = 0f, float motion = 0f, float pace = 0f)
         {
             if (bone == null) return;
             // Accelerate through the power stroke and take longer to recover.
@@ -84,7 +90,15 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
             Quaternion pose = Quaternion.Slerp(groundRotation, flightRotation, flight);
             float lift = (32f * rise - 5f) * flight;
             float sweep = (4f + 10f * recovery) * flight;
-            bone.localRotation = Quaternion.AngleAxis(sweep, sweepAxis) *
+            // Keep the folded silhouette above the rear paws. Absorb each footfall
+            // at the shoulder first, then let the longer primaries follow.
+            float cycle = 2f * stride - 1.22f;
+            float gait = (1f - flight) * motion;
+            float shoulder = Mathf.Sin(cycle);
+            float tilt = (1f - flight)*12.5f + gait*((3.1f + .8f*pace)*shoulder
+                + handedness*1.6f*Mathf.Sin(stride-.5f));
+            sweep += gait*.95f*Mathf.Sin(cycle-.36f) - (1f-flight)*7.5f;
+            bone.localRotation = Quaternion.AngleAxis(tilt,foldAxis) * Quaternion.AngleAxis(sweep, sweepAxis) *
                 Quaternion.AngleAxis(lift, liftAxis) * pose;
 
             float span = 1f + (.055f - .055f * recovery) * flight;
@@ -98,7 +112,9 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
                 float outer = 1f - i / (float)(feathers.Length - 1);
                 float lag = Mathf.Lerp(.22f, .64f, outer);
                 float flex = 26f * (Mathf.Sin(stroke - lag) - rise);
-                feathers[i].localRotation = Quaternion.AngleAxis(flex * flight, featherAxis) * featherRest[i];
+                float trail = (Mathf.Sin(cycle - .4f - outer*.81f) - shoulder) * (1.45f + 1.5f*outer);
+                feathers[i].localRotation = Quaternion.AngleAxis(gait * trail, foldedFeatherAxis)
+                    * Quaternion.AngleAxis(flex * flight, featherAxis) * featherRest[i];
             }
         }
 
@@ -125,11 +141,7 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
     // Front left, front right, rear left, rear right. Keep the walking
     // footfalls staggered; the running gait groups the front and rear pairs.
     private static readonly float[] WalkPhase = { 0f, .5f, .58f, .08f };
-    private static readonly float[] RunPhase = { 0f, .12f, .50f, .63f };
-    private readonly Vector2[] pawMotion = new Vector2[4];
 
-    private float stride;
-    private float fastestRunSpeed;
     private float runBlend;
     private float pace;
     private float glide;
@@ -156,7 +168,7 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
         if (skin == null) return;
         skin.SetLocalPositionAndRotation(restPosition, restRotation);
         glide = 0f;
-        float bottom = movingMesh != null ? AnimateClassicPaws(0f) : FootHeight();
+        float bottom = movingMesh != null ? AnimateClassicPaws() : FootHeight();
         skins.AlignVisibleFeet(bottom, 0f);
     }
 
@@ -244,7 +256,15 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
     private static float Height(Vector4 row, Vector3 v) =>
         row.x * v.x + row.y * v.y + row.z * v.z + row.w;
 
-    private float FootHeight()
+    internal void RestoreRunMesh(Vector3[] normals)
+    {
+        if (movingMesh == null) return;
+        movingMesh.SetVertices(posedVertices);
+        movingMesh.SetNormals(normals);
+    }
+    internal void UpdateIntroFire() => fire?.FollowAnchors();
+
+    internal float FootHeight()
     {
         float bottom = float.PositiveInfinity;
         if (soleSpace != null)
@@ -332,14 +352,13 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
         }
     }
 
-    private void AnimateSeparatePaws(float ground, float flying, Quaternion bodyPose)
+    private void AnimateSeparatePaws(float flying, Quaternion bodyPose)
     {
         Vector3 right = bodyPose * Vector3.right;
         for (int paw = 0; paw < PawNames.Length; paw++)
         {
-            float swing = pawMotion[paw].x * Mathf.Lerp(11f,24f,runBlend)*ground;
             float drift = Mathf.Sin(floatPhase + WalkPhase[paw] * Mathf.PI * 2f) * 3.5f * flying;
-            pawRotations[paw] = Quaternion.AngleAxis(swing + drift, right);
+            pawRotations[paw] = Quaternion.AngleAxis(drift, right);
         }
         foreach (PawPart part in pawParts)
         {
@@ -351,11 +370,33 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
         }
     }
 
+    private RunIntroPose gait;
+    internal RunIntroPose StartStride()
+    {
+        gait?.Restore();
+        gait = new RunIntroPose(skins);
+        runBlend = pace = glide = bank = 0;
+        return gait;
+    }
+
+    internal void PoseFoldedWings(float stride, float motion, float speed)
+    {
+        if (!phoenixRenderer) return;
+        float flight = Mathf.SmoothStep(0f,1f,glide);
+        leftWing.Pose(flight, wingPhase, stride, motion, speed);
+        rightWing.Pose(flight, wingPhase, stride, motion, speed);
+    }
+    internal float GroundMotion => pace * (1 - glide);
+    internal float SpeedBlend => runBlend;
+
+    internal float IntroWeight { get; set; }
+
     private void LateUpdate()
     {
         if (skin == null || runner == null || body == null || Time.deltaTime <= 0f ||
             GameManager.Instance != null && GameManager.Instance.IsGameOver) return;
 
+        gait?.Restore();
         Vector3 velocity = body.linearVelocity;
         float forward = runner.enabled && runner.MovementEnabled ? Mathf.Max(0f,velocity.z) : 0f;
         fire?.Tick(velocity.x, forward, Time.deltaTime);
@@ -364,28 +405,14 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
         glide = Mathf.Lerp(glide,airborne,blend);
         pace = Mathf.Lerp(pace,Mathf.Clamp01(forward/4f),blend);
         bank = Mathf.Lerp(bank,-Mathf.Clamp(velocity.x/8f,-1f,1f)*8f,blend);
-        // Hit slowdowns and time spent in the air keep the gait reached in this run.
-        fastestRunSpeed = Mathf.Max(fastestRunSpeed,forward);
-        float targetGait = Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(5f,12f,fastestRunSpeed));
-        runBlend = Mathf.Lerp(runBlend,targetGait,blend);
-        float cyclesPerSecond = Mathf.Lerp(1.75f,3.35f,runBlend);
-        stride = Mathf.Repeat(stride + cyclesPerSecond*pace*(1f-glide)*Time.deltaTime,1f);
+        // Respond to the runner's actual speed, including slowdowns.
+        float tempo = Mathf.SmoothStep(0,1,Mathf.InverseLerp(3.5f,15.8f,forward));
+        runBlend = Mathf.Lerp(runBlend,tempo,1-Mathf.Exp(-6.5f*Time.deltaTime));
         floatPhase = Mathf.Repeat(floatPhase + Time.deltaTime * 3.2f, Mathf.PI * 2f);
-        for (int paw = 0; paw < pawMotion.Length; paw++)
-        {
-            float pawPhase = (stride+Mathf.Lerp(WalkPhase[paw],RunPhase[paw],runBlend))*Mathf.PI*2f;
-            float swing = Mathf.Sin(pawPhase);
-            float lifted = Mathf.Max(0f,Mathf.Cos(pawPhase));
-            pawMotion[paw] = new Vector2(swing,lifted*lifted);
-        }
-
-        float cycle = stride*Mathf.PI*2f;
-        float trot = Mathf.Sin(cycle);
-        float ground = pace*(1f-glide);
         float hover = (.025f + Mathf.Sin(floatPhase) * .025f) * glide;
         skin.localPosition = restPosition;
-        Vector3 pose = new Vector3(Mathf.Lerp(2.7f, 8f, runBlend) * trot * ground + (-4f + Mathf.Cos(floatPhase) * 2.2f) * glide,
-            0f, bank + 2.2f * trot * ground + Mathf.Sin(floatPhase) * 2.6f * glide);
+        Vector3 pose = new Vector3((-4f + Mathf.Cos(floatPhase) * 2.2f) * glide,
+            0f, bank + Mathf.Sin(floatPhase) * 2.6f * glide);
         if (skins.CurrentSkinIndex == 0) pose.z -= bank; // The classic dog's parent already banks.
         if (phoenixRenderer != null)
         {
@@ -402,32 +429,30 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
         Quaternion rotation = Quaternion.Euler(pose);
         skin.localRotation = Quaternion.Inverse(skin.parent.rotation)*transform.rotation*rotation*
             Quaternion.Inverse(transform.rotation)*skin.parent.rotation*restRotation;
-        if (pawParts.Count > 0) AnimateSeparatePaws(ground, glide, transform.rotation * rotation);
-        float bottom = movingMesh != null ? AnimateClassicPaws(ground) : FootHeight();
+        if (IntroWeight > 0) return;
+        if (gait == null && forward > 0f) gait = new RunIntroPose(skins);
+        if (glide < .999f && gait != null)
+        {
+            gait.Apply(StartCountdownController.Duration, Time.deltaTime, transform.position + transform.forward*40f, hover);
+            if (form != null && form.IsHelicopterActive) form.UpdateRotorAttachment();
+            return;
+        }
+        if (pawParts.Count > 0) AnimateSeparatePaws(glide, transform.rotation * rotation);
+        float bottom = movingMesh != null ? AnimateClassicPaws() : FootHeight();
         skins.AlignVisibleFeet(bottom, hover);
         if (form != null && form.IsHelicopterActive) form.UpdateRotorAttachment();
     }
 
-    private float AnimateClassicPaws(float ground)
+    private float AnimateClassicPaws()
     {
-        Vector3 step = feetFilter.transform.InverseTransformVector(transform.forward)*
-            (Mathf.Lerp(.12f,.26f,runBlend)*ground);
         Vector3 drift = feetFilter.transform.InverseTransformVector(transform.forward) * (.025f * glide);
-        Vector3 upLocal = feetFilter.transform.InverseTransformVector(transform.up);
         Vector4 worldHeight = feetFilter.transform.localToWorldMatrix.GetRow(1);
         float bottom = float.PositiveInfinity;
-        float footLift = Mathf.Lerp(.065f,.13f,runBlend)*ground;
         for (int i = 0; i < posedVertices.Length; i++)
         {
             Vector3 paw = pawWeights[i];
-            float right = (paw.x+1f)*.5f;
-            float front = (paw.y+1f)*.5f;
-            Vector2 frontMotion = Vector2.LerpUnclamped(pawMotion[0],pawMotion[1],right);
-            Vector2 rearMotion = Vector2.LerpUnclamped(pawMotion[2],pawMotion[3],right);
-            Vector2 motion = Vector2.LerpUnclamped(rearMotion,frontMotion,front);
             float driftPhase = floatPhase + paw.x * 1.5f + paw.y * .9f;
-            Vector3 vertex = restVertices[i] + paw.z * (step * motion.x +
-                upLocal * footLift * motion.y + drift * Mathf.Sin(driftPhase));
+            Vector3 vertex = restVertices[i] + paw.z * drift * Mathf.Sin(driftPhase);
             posedVertices[i] = vertex;
             float height = worldHeight.x * vertex.x + worldHeight.y * vertex.y + worldHeight.z * vertex.z + worldHeight.w;
             bottom = Mathf.Min(bottom, height);
@@ -438,6 +463,8 @@ public sealed class BalloonDogLocomotionVisual : MonoBehaviour
 
     private void RestoreSkin()
     {
+        gait?.Restore();
+        gait = null;
         fire?.Release();
         fire = null;
         if (phoenixRenderer != null)

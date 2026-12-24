@@ -60,7 +60,7 @@ public sealed class MainMenuController : MonoBehaviour
 
     public void StartGame()
     {
-        if (!checkingRun) StartCoroutine(StartOnline());
+        if (!checkingRun && (!countdownController || !countdownController.Running)) StartCoroutine(StartOnline());
     }
 
     private IEnumerator StartOnline()
@@ -107,6 +107,7 @@ public sealed class MainMenuController : MonoBehaviour
 
     public void ShowMainMenu()
     {
+        countdownController?.Cancel();
         Time.timeScale = 0f;
         SetPlayerControlsEnabled(false);
         SetGameplayUiVisible(false);

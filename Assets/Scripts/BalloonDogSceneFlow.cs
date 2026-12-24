@@ -173,6 +173,7 @@ public sealed class BalloonDogSceneFlow : MonoBehaviour
         yield return null;
         // The loading cover also reveals the world before a replay countdown starts.
         if (course != null) course.PlacePlayerOnStartFloor();
+        if (replay) FindAnyObjectByType<StartCountdownController>()?.Prepare();
     }
 
     private static float SceneLoadProgress(float progress) => .1f + .6f * Mathf.Clamp01(progress / .9f);

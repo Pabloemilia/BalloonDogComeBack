@@ -158,7 +158,7 @@ public sealed partial class BalloonDogModernUI
 
     // Leave destinations empty until the game's own links are available.
     private const string DiscordInviteUrl = "";
-    private const string InstagramProfileUrl = "";
+    private const string InstagramProfileUrl = "https://www.instagram.com/littleleapgames/";
 
     private void BuildSocialButton(string platform, int row, float iconSize, string url)
     {

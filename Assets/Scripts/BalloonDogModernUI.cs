@@ -1754,6 +1754,24 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         BuildPrivacyContent(privacyScreen.transform, ShowSettingsFromPrivacy);
     }
 
+    internal static GameObject BuildServerRetry(Transform parent, UnityAction retry,
+        out Button button, out TMP_Text message)
+    {
+        RectTransform layout = CreateRect("ServerRetryLayout", parent);
+        SetRect(layout, Vector2.zero, new Vector2(1080, 1920));
+        layout.gameObject.AddComponent<BalloonDogSettingsFit>();
+        CreateImage(layout, "ServerCard", new Vector2(0, -336), new Vector2(880, 360),
+            new Color(.025f, .12f, .31f, .96f), false);
+        message = CreatePauseText(layout, "ServerMessage", "", new Vector2(0, -258),
+            new Vector2(804, 158), 39, Color.white, TextAlignmentOptions.Center);
+        message.enableAutoSizing = true;
+        message.fontSizeMin = 26;
+        message.fontSizeMax = 39;
+        button = CreatePauseActionButton(layout, "RetryServer", "RETRY", null, "SettingsUI/Blue",
+            new Vector2(0, -412), new Vector2(600, 136), MenuBlue, Cyan, retry, 40, 0);
+        return layout.gameObject;
+    }
+
     internal static GameObject BuildConnectionPrivacyButton(Transform parent, UnityAction open)
     {
         // Match the loading illustration's 9:16 FitInParent layout on every screen.
@@ -3387,6 +3405,7 @@ public sealed partial class BalloonDogModernUI : MonoBehaviour
         {
             // LeaveMenu reveals the world camera while the menu is still fading.
             FindAnyObjectByType<BalloonDogEndlessRunner>()?.PlacePlayerOnStartFloor();
+            FindAnyObjectByType<StartCountdownController>()?.Prepare();
             yield return showcase.LeaveMenu();
         }
         finally { menuLaunchInProgress = false; }

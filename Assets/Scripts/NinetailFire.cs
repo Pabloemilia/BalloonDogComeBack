@@ -11,6 +11,8 @@ internal sealed class NinetailFire
     readonly Mesh mesh;
     readonly Material material;
     readonly GameObject holder;
+    readonly Transform skinRoot;
+    readonly List<Vector3> anchorVertices;
     Vector2 wind;
     float clock;
 
@@ -57,7 +59,9 @@ internal sealed class NinetailFire
         var box = mesh.bounds;
         box.Expand(maxHeight * 5);
         mesh.bounds = box;
-        mesh.UploadMeshData(true);
+        mesh.MarkDynamic();
+        skinRoot = skin;
+        anchorVertices = points;
         material = new Material(shader);
         holder = new GameObject("Ninetail fire", typeof(MeshFilter), typeof(MeshRenderer));
         holder.layer = skin.gameObject.layer;
@@ -70,6 +74,20 @@ internal sealed class NinetailFire
         renderer.lightProbeUsage = LightProbeUsage.Off;
         renderer.reflectionProbeUsage = ReflectionProbeUsage.Off;
         foreach (var r in originals) r.forceRenderingOff = true;
+    }
+
+    // During launch the ears and all nine tails can turn independently of the torso.
+    public void FollowAnchors()
+    {
+        if (!mesh || !skinRoot) return;
+        int count = (Segments + 3) * 2;
+        for (int i = 0; i < originals.Count; i++)
+        {
+            Bounds b = originals[i].bounds;
+            Vector3 foot = skinRoot.InverseTransformPoint(b.center - Vector3.up * b.extents.y);
+            for (int j = 0; j < count; j++) anchorVertices[i * count + j] = foot;
+        }
+        mesh.SetVertices(anchorVertices, 0, anchorVertices.Count, MeshUpdateFlags.DontRecalculateBounds);
     }
 
     public void Tick(float side, float forward, float dt)
